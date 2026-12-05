@@ -1,0 +1,6 @@
+---
+description: Point agents to AGENT_HANDOFF.md for fork-specific setup and workflow
+alwaysApply: true
+---
+
+Read [AGENT_HANDOFF.md](../../AGENT_HANDOFF.md) at the repository root before changing tooling or running InvenTree in this fork (`icors2/InvenTree`). Use `.cursor/cloud-env.sh` and `tasks.py` invoke tasks; open PRs to `icors2/InvenTree` `master`, not upstream.
