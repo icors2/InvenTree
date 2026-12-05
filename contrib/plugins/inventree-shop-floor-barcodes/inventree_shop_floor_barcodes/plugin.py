@@ -1,0 +1,141 @@
+"""Shop floor barcode plugin for cycle counts.
+
+Matches placard barcodes used on the shop floor:
+
+- Part barcodes: plain item numbers equal to the Part IPN (case-insensitive).
+- Order barcodes: manufacturing/sales order line references (configurable regex).
+"""
+
+from __future__ import annotations
+
+import re
+
+from django.utils.translation import gettext_lazy as _
+
+import structlog
+
+from part.models import Part
+from plugin import InvenTreePlugin
+from plugin.mixins import BarcodeMixin, SettingsMixin
+from users.permissions import check_user_permission
+
+logger = structlog.get_logger('inventree')
+
+DEFAULT_ORDER_REF_REGEX = r'^[A-Z]{2,8}\d{7}-\d{3}-\d{2,4}$'
+
+
+def normalize_barcode(barcode_data: str) -> str:
+    """Return trimmed barcode text, or empty string if not usable."""
+    if not isinstance(barcode_data, str):
+        return ''
+
+    return barcode_data.strip()
+
+
+def match_part_by_ipn(barcode_data: str) -> Part | None:
+    """Match a Part by IPN (case-insensitive, trimmed).
+
+    When multiple parts share the same IPN (ignoring case), prefer an exact
+    case match. Otherwise return the lowest primary key without raising.
+    """
+    data = normalize_barcode(barcode_data)
+
+    if not data:
+        return None
+
+    matches = Part.objects.filter(IPN__iexact=data)
+
+    if not matches.exists():
+        return None
+
+    if exact := matches.filter(IPN=data).order_by('pk').first():
+        return exact
+
+    return matches.order_by('pk').first()
+
+
+def order_ref_pattern(regex: str) -> re.Pattern[str] | None:
+    """Compile the order reference regex, or None if invalid."""
+    if not regex:
+        return None
+
+    try:
+        return re.compile(regex)
+    except re.error:
+        logger.warning('ShopFloorBarcodePlugin: invalid ORDER_REF_REGEX: %s', regex)
+        return None
+
+
+def matches_order_ref(barcode_data: str, regex: str) -> bool:
+    """Return True if trimmed barcode data matches the order reference pattern."""
+    data = normalize_barcode(barcode_data)
+
+    if not data:
+        return False
+
+    pattern = order_ref_pattern(regex)
+    if pattern is None:
+        return False
+
+    return pattern.fullmatch(data) is not None
+
+
+class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
+    """Barcode plugin for shop-floor placard part IPNs and order references."""
+
+    NAME = 'ShopFloorBarcodePlugin'
+    SLUG = 'shopfloorbarcode'
+    TITLE = _('Shop Floor Placard Barcodes')
+    DESCRIPTION = _(
+        'Match part IPN barcodes and manufacturing/sales order line references '
+        'from shop floor placards'
+    )
+    VERSION = '1.0.0'
+    AUTHOR = _("Chris O'Neal InvenTree fork")
+
+    # After internal InvenTree barcodes, before supplier-specific plugins.
+    BARCODE_PRIORITY = 50
+
+    SETTINGS = {
+        'ORDER_REF_REGEX': {
+            'name': _('Order reference regex'),
+            'description': _(
+                'Regular expression (full match) for MO/SO placard barcodes. '
+                'The entire trimmed scan must match.'
+            ),
+            'default': DEFAULT_ORDER_REF_REGEX,
+        }
+    }
+
+    def scan(self, barcode_data: str, user, **kwargs) -> dict | None:
+        """Match part IPN or order reference barcodes."""
+        data = normalize_barcode(barcode_data)
+
+        if not data:
+            return None
+
+        part = match_part_by_ipn(data)
+
+        if part is not None:
+            if not check_user_permission(user, Part, 'view'):
+                return None
+
+            label = Part.barcode_model_type()
+
+            return {
+                label: part.format_matched_response(user=user),
+                'success': _('Found matching part'),
+            }
+
+        order_regex = str(
+            self.get_setting('ORDER_REF_REGEX', backup_value=DEFAULT_ORDER_REF_REGEX)
+        )
+
+        if matches_order_ref(data, order_regex):
+            return {
+                'order_ref': data,
+                'match_type': 'order_ref',
+                'success': _('Recognized order reference barcode'),
+            }
+
+        return None
