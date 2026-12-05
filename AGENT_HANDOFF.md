@@ -187,6 +187,78 @@ Production-style installs would use PostgreSQL and separate static/media storage
 
 ---
 
+## Shop floor placard barcodes (cycle counts)
+
+Builtin barcode plugin for the mobile stock app and web scanner when scanning paper placards on the shop floor.
+
+| Item | Value |
+|------|--------|
+| Plugin name | `ShopFloorBarcodePlugin` |
+| Plugin slug | `shopfloorbarcode` |
+| Code | `src/backend/InvenTree/plugin/builtin/barcodes/shop_floor_barcode.py` |
+| Pip package (optional) | `contrib/plugins/inventree-shop-floor-barcodes/` |
+
+### Enable on a dev instance
+
+1. Ensure plugin support is on (`INVENTREE_PLUGINS_ENABLED=True` in `.cursor/cloud-env.sh`, or `plugins_enabled: True` in config).
+2. Restart Django (and `invoke worker` if running).
+3. In the admin UI, open **Plugin Config** and confirm **Shop Floor Placard Barcodes** (`shopfloorbarcode`) is active (builtin plugins load automatically; toggle off/on if you change settings).
+4. Optional: under plugin settings, set **Order reference regex** (default `^[A-Z]{2,8}\d{7}-\d{3}-\d{2,4}$`). The entire trimmed scan must fully match.
+
+No extra barcode global settings are required beyond normal InvenTree barcode support.
+
+### Scan behaviour
+
+POST `{"barcode": "<scan>"}` to `/api/barcode/scan/` (same as other barcode plugins).
+
+- **Part placard** (barcode equals a Part **IPN**, case-insensitive, trimmed): response includes a normal `part` object (same shape as other part matches) so clients can navigate to the part.
+- **Order placard** (matches the order regex): response includes `order_ref` (full barcode string), `match_type: "order_ref"`, and `success`. There is no `part` / `stockitem` key.
+
+Example order scan response fields:
+
+```json
+{
+  "order_ref": "FAB0018526-003-0102",
+  "match_type": "order_ref",
+  "success": "Recognized order reference barcode",
+  "plugin": "ShopFloorBarcodePlugin",
+  "barcode_data": "FAB0018526-003-0102",
+  "barcode_hash": "..."
+}
+```
+
+### Mobile app: store MO/SO on stock
+
+Store the full order barcode on the **StockItem** metadata key `order_ref` (string).
+
+The core API already supports this; permission is **`stock.change`** (stock adjustment / change role).
+
+```http
+PATCH /api/stock/<stock_item_pk>/metadata/
+Content-Type: application/json
+
+{
+  "metadata": {
+    "order_ref": "FAB0018526-003-0102"
+  }
+}
+```
+
+`metadata` is merged with existing keys on PATCH/PUT. Read with `GET /api/stock/<pk>/metadata/` or from the stock item detail payload when metadata is exposed.
+
+### Tests
+
+```bash
+source .cursor/cloud-env.sh
+invoke dev.test --keepdb --runtest=plugin.builtin.barcodes.test_shop_floor_barcode
+```
+
+### Pip install (outside this tree)
+
+See `contrib/plugins/inventree-shop-floor-barcodes/README.md`.
+
+---
+
 ## Open questions / next steps (suggestions)
 
 - **BOM import tooling:** First-class plugin or documented `invoke`/management-command wrapper around the external IPN-based import, with worker-triggered validation passes.

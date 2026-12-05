@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inventree-shop-floor-barcodes"
+version = "1.0.0"
+description = "InvenTree barcode plugin for shop-floor placard IPN and order reference scans"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.entry-points."inventree_plugins"]
+ShopFloorBarcodePlugin = "inventree_shop_floor_barcodes.plugin:ShopFloorBarcodePlugin"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["inventree_shop_floor_barcodes*"]
