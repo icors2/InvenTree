@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Quick Count snap repro harness</title>
+  </head>
+  <body>
+    <video id="video" playsinline muted autoplay width="640" height="480"></video>
+    <video id="videoHidden" playsinline muted autoplay width="640" height="480" style="display: none"></video>
+    <script>
+      /** Changing canvas stream — simulates live preview advancing while snap API may lag. */
+      function startChangingCanvasStream() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 480;
+        const ctx = canvas.getContext('2d');
+        let frameIndex = 0;
+        const draw = () => {
+          const hue = (frameIndex * 37) % 360;
+          ctx.fillStyle = `hsl(${hue}, 75%, 45%)`;
+          ctx.fillRect(0, 0, 640, 480);
+          ctx.fillStyle = '#fff';
+          ctx.font = '32px sans-serif';
+          ctx.fillText('FID:' + frameIndex, 24, 48);
+        };
+        draw();
+        window.__reproFrameIndex = () => frameIndex;
+        window.__reproAdvanceFrames = (n) => {
+          for (let i = 0; i < n; i++) {
+            frameIndex += 1;
+            draw();
+          }
+        };
+        setInterval(() => {
+          frameIndex += 1;
+          draw();
+        }, 50);
+        return canvas.captureStream(30);
+      }
+
+      /** Stale ImageCapture: always returns JPEG of the first stream frame (Android-like). */
+      function installStaleImageCapture(firstFrameCanvas) {
+        const staleBlobPromise = new Promise((resolve) => {
+          firstFrameCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9);
+        });
+        window.ImageCapture = class StaleImageCapture {
+          constructor(_track) {
+            this._track = _track;
+          }
+          async takePhoto() {
+            const stale = await staleBlobPromise;
+            return stale.slice(0);
+          }
+          grabFrame() {
+            return this.takePhoto().then((blob) =>
+              createImageBitmap(blob)
+            );
+          }
+        };
+      }
+
+      async function sampleFrameIdFromVideo(video) {
+        const c = document.createElement('canvas');
+        c.width = 640;
+        c.height = 480;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(video, 0, 0);
+        const { data } = ctx.getImageData(20, 20, 8, 8);
+        let hash = 0;
+        for (let i = 0; i < data.length; i++) hash = (hash * 31 + data[i]) | 0;
+        const fid = window.__reproFrameIndex();
+        return { pixelHash: hash, liveFrameIndex: fid };
+      }
+
+      async function sampleFrameIdFromBlob(blob) {
+        const bmp = await createImageBitmap(blob);
+        const c = document.createElement('canvas');
+        c.width = bmp.width;
+        c.height = bmp.height;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(bmp, 0, 0);
+        bmp.close?.();
+        const { data } = ctx.getImageData(20, 20, 8, 8);
+        let hash = 0;
+        for (let i = 0; i < data.length; i++) hash = (hash * 31 + data[i]) | 0;
+        return { pixelHash: hash };
+      }
+
+      async function centerAverageRgb(blob) {
+        const bmp = await createImageBitmap(blob);
+        const c = document.createElement('canvas');
+        c.width = bmp.width;
+        c.height = bmp.height;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(bmp, 0, 0);
+        bmp.close?.();
+        const { data } = ctx.getImageData(300, 220, 40, 40);
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        const n = data.length / 4;
+        for (let i = 0; i < data.length; i += 4) {
+          r += data[i];
+          g += data[i + 1];
+          b += data[i + 2];
+        }
+        return { r: r / n, g: g / n, b: b / n };
+      }
+
+      function rgbDistance(a, b) {
+        return Math.max(
+          Math.abs(a.r - b.r),
+          Math.abs(a.g - b.g),
+          Math.abs(a.b - b.b)
+        );
+      }
+
+      function waitForVideoFrameMaster(video, timeoutMs = 5000) {
+        if (video.videoWidth > 0 && video.readyState >= 2) {
+          return Promise.resolve(true);
+        }
+        return new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(false), timeoutMs);
+          const done = () => {
+            clearTimeout(timer);
+            resolve(video.videoWidth > 0);
+          };
+          video.addEventListener('loadeddata', done, { once: true });
+        });
+      }
+
+      async function blobFromVideoElement(video, mime = 'image/png') {
+        const width = video.videoWidth;
+        const height = video.videoHeight;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(video, 0, 0, width, height);
+        return new Promise((r) => canvas.toBlob(r, mime, mime === 'image/jpeg' ? 0.92 : undefined));
+      }
+
+      async function takeSnapMaster(video, track) {
+        await waitForVideoFrameMaster(video, 3000);
+        const liveAtCapture = await sampleFrameIdFromVideo(video);
+        if (window.ImageCapture && track) {
+          const ic = new window.ImageCapture(track);
+          const blob = await ic.takePhoto();
+          if (blob) {
+            const snapSample = await sampleFrameIdFromBlob(blob);
+            return {
+              path: 'preview_image_capture',
+              blob,
+              matchesLiveAtCapture:
+                snapSample.pixelHash === liveAtCapture.pixelHash,
+              liveAtCapture
+            };
+          }
+        }
+        const blob = await blobFromVideoElement(video, 'image/png');
+        const snapSample = await sampleFrameIdFromBlob(blob);
+        return {
+          path: 'preview_canvas',
+          blob,
+          matchesLiveAtCapture:
+            snapSample.pixelHash === liveAtCapture.pixelHash,
+          liveAtCapture
+        };
+      }
+
+      function isVideoPresentable(video) {
+        return (
+          video.videoWidth > 0 &&
+          video.videoHeight > 0 &&
+          video.readyState >= 2 &&
+          !video.paused
+        );
+      }
+
+      async function waitForNextPresentedFrameFixed(video, timeoutMs = 4000) {
+        if (!isVideoPresentable(video)) return false;
+        if (typeof video.requestVideoFrameCallback === 'function') {
+          return new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(false), timeoutMs);
+            video.requestVideoFrameCallback(() => {
+              clearTimeout(timer);
+              resolve(isVideoPresentable(video));
+            });
+          });
+        }
+        const startTime = video.currentTime;
+        const deadline = Date.now() + timeoutMs;
+        return new Promise((resolve) => {
+          const tick = () => {
+            if (isVideoPresentable(video) && video.currentTime > startTime) {
+              resolve(true);
+              return;
+            }
+            if (Date.now() >= deadline) {
+              resolve(isVideoPresentable(video));
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+      }
+
+      async function takeSnapFixed(video) {
+        await waitForNextPresentedFrameFixed(video, 5000);
+        if (!isVideoPresentable(video)) {
+          return { path: 'preview_canvas', blob: null, matchesLiveAtCapture: false };
+        }
+        const liveAtCapture = await sampleFrameIdFromVideo(video);
+        const blob = await blobFromVideoElement(video, 'image/png');
+        const snapSample = await sampleFrameIdFromBlob(blob);
+        return {
+          path: 'preview_canvas',
+          blob,
+          matchesLiveAtCapture:
+            snapSample.pixelHash === liveAtCapture.pixelHash,
+          liveAtCapture
+        };
+      }
+
+      async function downscaleLikeUpload(sourceBlob) {
+        const UPLOAD_MAX_EDGE = 1920;
+        const UPLOAD_JPEG_QUALITY = 0.85;
+        const bmp = await createImageBitmap(sourceBlob);
+        const srcW = bmp.width;
+        const srcH = bmp.height;
+        const longest = Math.max(srcW, srcH);
+        const scale = Math.min(1, UPLOAD_MAX_EDGE / longest);
+        const width = Math.max(1, Math.round(srcW * scale));
+        const height = Math.max(1, Math.round(srcH * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(bmp, 0, 0, width, height);
+        bmp.close?.();
+        return new Promise((r) =>
+          canvas.toBlob(r, 'image/jpeg', UPLOAD_JPEG_QUALITY)
+        );
+      }
+
+      async function runStaleFrameRepro() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 480;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'hsl(0, 75%, 45%)';
+        ctx.fillRect(0, 0, 640, 480);
+        ctx.fillStyle = '#fff';
+        ctx.font = '32px sans-serif';
+        ctx.fillText('FID:0', 24, 48);
+
+        installStaleImageCapture(canvas);
+
+        const stream = startChangingCanvasStream();
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+        await video.play();
+        await waitForVideoFrameMaster(video, 5000);
+
+        await new Promise((r) => setTimeout(r, 800));
+        window.__reproAdvanceFrames(40);
+
+        await new Promise((r) => setTimeout(r, 300));
+        const track = stream.getVideoTracks()[0];
+
+        const master = await takeSnapMaster(video, track);
+        await new Promise((r) => setTimeout(r, 200));
+        window.__reproAdvanceFrames(10);
+        await new Promise((r) => setTimeout(r, 150));
+        const fixed = await takeSnapFixed(video);
+
+        let downscaleRgbDelta = null;
+        let downscaleNotStaleVsMaster = null;
+        if (fixed.blob && master.blob) {
+          const fixedRgb = await centerAverageRgb(fixed.blob);
+          const downscaled = await downscaleLikeUpload(fixed.blob);
+          const downRgb = await centerAverageRgb(downscaled);
+          const masterRgb = await centerAverageRgb(master.blob);
+          downscaleRgbDelta = rgbDistance(fixedRgb, downRgb);
+          downscaleNotStaleVsMaster = rgbDistance(downRgb, masterRgb) > 12;
+        }
+
+        return {
+          master: {
+            path: master.path,
+            matchesLiveAtCapture: master.matchesLiveAtCapture,
+            liveFrameIndex: master.liveAtCapture?.liveFrameIndex
+          },
+          fixed: {
+            path: fixed.path,
+            matchesLiveAtCapture: fixed.matchesLiveAtCapture,
+            liveFrameIndex: fixed.liveAtCapture?.liveFrameIndex
+          },
+          downscale: {
+            rgbDeltaFromFixedSnap: downscaleRgbDelta,
+            jpegStillDistinctFromStaleMaster: downscaleNotStaleVsMaster
+          }
+        };
+      }
+
+      function runRetakeUiRepro() {
+        let snap = null;
+        let hidden = false;
+        let snapCount = 0;
+
+        const performInPageSnap = () => {
+          snapCount += 1;
+          snap = { id: snapCount };
+          hidden = true;
+        };
+        const releaseSnapAssets = () => {
+          snap = null;
+          hidden = false;
+        };
+        const inReview = () => snap !== null;
+
+        releaseSnapAssets();
+        performInPageSnap();
+        const beforeRetake = inReview();
+
+        const retakeMaster = () => {
+          releaseSnapAssets();
+          performInPageSnap();
+        };
+        retakeMaster();
+        const afterRetakeMaster = { inReview: inReview(), snapId: snap?.id };
+
+        releaseSnapAssets();
+        performInPageSnap();
+        const retakeFixed = () => {
+          releaseSnapAssets();
+        };
+        retakeFixed();
+        const afterRetakeFixed = { inReview: inReview(), snapId: snap?.id };
+
+        return {
+          beforeRetake,
+          afterRetakeMaster,
+          afterRetakeFixed,
+          masterRetakeLeavesReview: !afterRetakeMaster.inReview,
+          fixedRetakeLeavesReview: !afterRetakeFixed.inReview
+        };
+      }
+
+      window.__runQuickCountSnapRepro = async () => {
+        const stale = await runStaleFrameRepro();
+        const retake = runRetakeUiRepro();
+        return { stale, retake };
+      };
+    </script>
+  </body>
+</html>
