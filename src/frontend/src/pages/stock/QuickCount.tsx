@@ -1,11 +1,3 @@
-import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
-import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
-import { useLocalStorage } from '@mantine/hooks';
-import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
-
-import { StylishText } from '@lib/components/StylishText';
 import { getDetailUrl } from '@lib/functions/Navigation';
 import {
   extractOrderRefFromScan,
@@ -13,14 +5,25 @@ import {
   sanitizeScannedBarcode
 } from '@lib/functions/shopFloorBarcode';
 import { ModelType, UserRoles } from '@lib/index';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { useLocalStorage } from '@mantine/hooks';
 import { hideNotification, showNotification } from '@mantine/notifications';
+import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarcodeInput } from '../../components/barcodes/BarcodeInput';
 import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
 import { QuickCountOrderRefField } from '../../components/quickcount/QuickCountOrderRefField';
 import { QuickCountQuantityField } from '../../components/quickcount/QuickCountQuantityField';
+import {
+  type QuickCountScanTarget,
+  QuickCountScannerProvider,
+  useQuickCountScanner
+} from '../../components/quickcount/QuickCountScannerContext';
+import { QuickCountSharedScanner } from '../../components/quickcount/QuickCountSharedScanner';
 import { showApiErrorMessage } from '../../functions/notifications';
 import { useQuickCountPlacardOcr } from '../../hooks/UseQuickCountPlacardOcr';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
@@ -32,33 +35,17 @@ import {
 import { useScanBurstBuffer } from '../../hooks/useScanBurstBuffer';
 import { useUserState } from '../../states/UserState';
 
-/** Camera batch window for multi-barcode placards (ms). */
-const PLACARD_CAMERA_COLLECT_MS = 1250;
 /** Keyboard wedge gap between back-to-back scans (ms). */
 const WEDGE_BURST_IDLE_MS = 500;
 
-export default function QuickCount() {
+function QuickCountWorkbench({
+  onRegisterQtyPhotoFallback
+}: Readonly<{
+  onRegisterQtyPhotoFallback: (open: () => void) => void;
+}>) {
   const user = useUserState();
   const navigate = useNavigate();
-
-  const canUsePage = useMemo(
-    () =>
-      user.hasViewPermission(ModelType.part) &&
-      user.hasViewPermission(ModelType.stocklocation) &&
-      user.hasViewPermission(ModelType.stockitem),
-    [user]
-  );
-
-  const canAdjustStock = useMemo(
-    () => user.hasChangeRole(UserRoles.stock),
-    [user]
-  );
-
-  const canCreateStock = useMemo(
-    () =>
-      user.hasAddRole(UserRoles.stock) || user.hasChangeRole(UserRoles.stock),
-    [user]
-  );
+  const { clearTargetScan } = useQuickCountScanner();
 
   const [part, setPart] = useState<QuickCountPart | null>(null);
   const [locationPk, setLocationPk] = useLocalStorage<number | null>({
@@ -79,6 +66,17 @@ export default function QuickCount() {
 
   const orderRefInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
+  const qtyFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    onRegisterQtyPhotoFallback(() => {
+      qtyFileRef.current?.click();
+    });
+  }, [onRegisterQtyPhotoFallback]);
+
+  const hasQty = typeof quantity === 'number' && quantity > 0;
+  const hasOrder = Boolean(orderRef.trim());
+  const hasLocation = Boolean(locationPk);
 
   const focusQuantity = useCallback(() => {
     window.setTimeout(() => quantityInputRef.current?.focus(), 50);
@@ -88,19 +86,13 @@ export default function QuickCount() {
     (qty: number) => {
       setQuantity(qty);
       setQuantityOcrHighlight(true);
+      clearTargetScan();
       focusQuantity();
     },
-    [focusQuantity]
+    [clearTargetScan, focusQuantity]
   );
 
   const { runOcrOnImage } = useQuickCountPlacardOcr(applyQuantityFromOcr);
-
-  const handlePlacardOcrFrame = useCallback(
-    (frame: Blob) => {
-      void runOcrOnImage(frame);
-    },
-    [runOcrOnImage]
-  );
 
   const applyPartFromApi = useCallback((partPayload: QuickCountPart) => {
     setPart({
@@ -133,7 +125,7 @@ export default function QuickCount() {
     [focusQuantity]
   );
 
-  const { routeBarcodes } = useQuickCountScanRouter({
+  const { routeBarcodes, routeBarcodesForTarget } = useQuickCountScanRouter({
     setOrderRef,
     applyPartFromApi,
     applyLocationPk,
@@ -162,7 +154,7 @@ export default function QuickCount() {
 
   const queueWedgeScan = useScanBurstBuffer(runRouteBatch, WEDGE_BURST_IDLE_MS);
 
-  const handleBarcode = useCallback(
+  const handleWedgeScan = useCallback(
     (raw: string) => {
       const barcode = sanitizeScannedBarcode(raw);
       if (!barcode) {
@@ -173,11 +165,22 @@ export default function QuickCount() {
     [queueWedgeScan]
   );
 
-  const handleMultiBarcode = useCallback(
-    (barcodes: string[]) => {
-      void runRouteBatch(barcodes);
+  const handleTargetBarcodes = useCallback(
+    async (rawBarcodes: string[], target: QuickCountScanTarget) => {
+      if (target === 'qty') {
+        return false;
+      }
+      setScanning(true);
+      try {
+        return await routeBarcodesForTarget(
+          rawBarcodes,
+          target === 'order' ? 'order' : 'location'
+        );
+      } finally {
+        setScanning(false);
+      }
     },
-    [runRouteBatch]
+    [routeBarcodesForTarget]
   );
 
   const resetForNextPart = useCallback(() => {
@@ -209,7 +212,11 @@ export default function QuickCount() {
         return;
       }
 
-      if (mode === 'add' && !canCreateStock) {
+      if (
+        mode === 'add' &&
+        !user.hasAddRole(UserRoles.stock) &&
+        !user.hasChangeRole(UserRoles.stock)
+      ) {
         showNotification({
           color: 'red',
           title: t`Permission denied`,
@@ -218,7 +225,7 @@ export default function QuickCount() {
         return;
       }
 
-      if (mode === 'subtract' && !canAdjustStock) {
+      if (mode === 'subtract' && !user.hasChangeRole(UserRoles.stock)) {
         showNotification({
           color: 'red',
           title: t`Permission denied`,
@@ -278,16 +285,149 @@ export default function QuickCount() {
         setCommitting(false);
       }
     },
-    [
-      canAdjustStock,
-      canCreateStock,
-      locationPk,
-      orderRef,
-      part,
-      quantity,
-      resetForNextPart,
-      validateForm
-    ]
+    [locationPk, orderRef, part, quantity, resetForNextPart, user, validateForm]
+  );
+
+  const canAdjustStock = user.hasChangeRole(UserRoles.stock);
+  const canCreateStock =
+    user.hasAddRole(UserRoles.stock) || user.hasChangeRole(UserRoles.stock);
+
+  return (
+    <Stack gap='md' maw={640}>
+      <Text c='dimmed' size='sm'>
+        <Trans>
+          Use the camera at the top for placards and field scan buttons.
+          Location is remembered between parts.
+        </Trans>
+      </Text>
+
+      <input
+        ref={qtyFileRef}
+        type='file'
+        accept='image/jpeg,image/png,image/*'
+        capture='environment'
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          if (file) {
+            void runOcrOnImage(file);
+          }
+          event.currentTarget.value = '';
+        }}
+      />
+
+      <QuickCountSharedScanner
+        processing={scanning}
+        scanError={scanError}
+        scanResetKey={scanResetKey}
+        hasPart={Boolean(part)}
+        hasLocation={hasLocation}
+        hasOrder={hasOrder}
+        hasQty={hasQty}
+        placardCaptureActive
+        onBarcodes={(codes) => {
+          void runRouteBatch(codes);
+        }}
+        onTargetBarcodes={handleTargetBarcodes}
+        onOcrFrame={runOcrOnImage}
+        onWedgeScan={handleWedgeScan}
+      />
+
+      {part && (
+        <Card withBorder p='md'>
+          <Stack gap='md'>
+            <Group wrap='nowrap'>
+              <Thumbnail
+                src={part.thumbnail ?? undefined}
+                alt={part.name}
+                size={48}
+              />
+              <Stack gap={2}>
+                <Title order={4}>{part.name}</Title>
+                <Text size='sm' c='dimmed'>
+                  {part.IPN ?? ''}
+                </Text>
+                <Button
+                  variant='subtle'
+                  size='compact-xs'
+                  leftSection={<IconPackage size={14} />}
+                  onClick={() =>
+                    navigate(getDetailUrl(ModelType.part, part.pk))
+                  }
+                >
+                  <Trans>View part</Trans>
+                </Button>
+              </Stack>
+            </Group>
+
+            <QuickCountLocationField
+              locationPk={locationPk}
+              locationFieldKey={locationFieldKey}
+              onLocationResolved={applyLocationPk}
+              onLocationScanError={setLocationScanError}
+            />
+            {locationScanError && (
+              <Alert color='red' title={t`Location`}>
+                {locationScanError}
+              </Alert>
+            )}
+
+            <QuickCountOrderRefField
+              orderRef={orderRef}
+              onOrderRefChange={setOrderRef}
+              onOrderResolved={applyOrderRef}
+              orderInputRef={orderRefInputRef}
+            />
+
+            <QuickCountQuantityField
+              quantity={quantity}
+              quantityInputRef={quantityInputRef}
+              quantityOcrHighlight={quantityOcrHighlight}
+              onQuantityChange={(value) => {
+                setQuantityOcrHighlight(false);
+                setQuantity(value);
+              }}
+            />
+
+            <Group grow>
+              <Button
+                color='green'
+                leftSection={<IconPlus size={18} />}
+                loading={committing}
+                disabled={!canCreateStock}
+                onClick={() => commit('add')}
+              >
+                <Trans>Add</Trans>
+              </Button>
+              <Button
+                color='red'
+                leftSection={<IconMinus size={18} />}
+                loading={committing}
+                disabled={!canAdjustStock}
+                onClick={() => commit('subtract')}
+              >
+                <Trans>Subtract</Trans>
+              </Button>
+            </Group>
+          </Stack>
+        </Card>
+      )}
+    </Stack>
+  );
+}
+
+export default function QuickCount() {
+  const user = useUserState();
+  const [scanTarget, setScanTarget] = useState<QuickCountScanTarget>('placard');
+  const [cameraAvailable, setCameraAvailable] = useState(true);
+  const qtyPhotoFallbackRef = useRef<() => void>(() => {});
+
+  const canUsePage = useMemo(
+    () =>
+      user.hasViewPermission(ModelType.part) &&
+      user.hasViewPermission(ModelType.stocklocation) &&
+      user.hasViewPermission(ModelType.stockitem),
+    [user]
   );
 
   if (!canUsePage) {
@@ -307,115 +447,19 @@ export default function QuickCount() {
   return (
     <>
       <PageTitle title={t`Quick Count`} />
-      <Stack gap='md' maw={640}>
-        <Text c='dimmed' size='sm'>
-          <Trans>
-            Scan parts and placards to count stock on the shop floor. Location
-            is remembered between parts.
-          </Trans>
-        </Text>
-
-        <Card withBorder p='md'>
-          <Stack gap='sm'>
-            <StylishText size='lg'>{t`Scan`}</StylishText>
-            <BarcodeInput
-              onScan={handleBarcode}
-              onMultiScan={handleMultiBarcode}
-              processing={scanning}
-              error={scanError}
-              resetKey={scanResetKey}
-              label={t`Barcode`}
-              actionText={t`Scan`}
-              collectWindowMs={PLACARD_CAMERA_COLLECT_MS}
-              placardScanMode
-              onPlacardOcrFrame={handlePlacardOcrFrame}
-            />
-          </Stack>
-        </Card>
-
-        {part && (
-          <Card withBorder p='md'>
-            <Stack gap='md'>
-              <Group wrap='nowrap'>
-                <Thumbnail
-                  src={part.thumbnail ?? undefined}
-                  alt={part.name}
-                  size={48}
-                />
-                <Stack gap={2}>
-                  <Title order={4}>{part.name}</Title>
-                  <Text size='sm' c='dimmed'>
-                    {part.IPN ?? ''}
-                  </Text>
-                  <Button
-                    variant='subtle'
-                    size='compact-xs'
-                    leftSection={<IconPackage size={14} />}
-                    onClick={() =>
-                      navigate(getDetailUrl(ModelType.part, part.pk))
-                    }
-                  >
-                    <Trans>View part</Trans>
-                  </Button>
-                </Stack>
-              </Group>
-
-              <QuickCountLocationField
-                locationPk={locationPk}
-                locationFieldKey={locationFieldKey}
-                onLocationResolved={applyLocationPk}
-                onLocationScanError={setLocationScanError}
-              />
-              {locationScanError && (
-                <Alert color='red' title={t`Location`}>
-                  {locationScanError}
-                </Alert>
-              )}
-
-              <QuickCountOrderRefField
-                orderRef={orderRef}
-                onOrderRefChange={setOrderRef}
-                onOrderResolved={applyOrderRef}
-                orderInputRef={orderRefInputRef}
-              />
-
-              <QuickCountQuantityField
-                quantity={quantity}
-                quantityInputRef={quantityInputRef}
-                quantityOcrHighlight={quantityOcrHighlight}
-                onQuantityChange={(value) => {
-                  setQuantityOcrHighlight(false);
-                  setQuantity(value);
-                }}
-                onPhotoSelected={(file) => {
-                  void runOcrOnImage(file);
-                }}
-              />
-
-              <Group grow>
-                <Button
-                  color='green'
-                  leftSection={<IconPlus size={18} />}
-                  loading={committing}
-                  disabled={!canCreateStock}
-                  onClick={() => commit('add')}
-                >
-                  <Trans>Add</Trans>
-                </Button>
-                <Button
-                  color='red'
-                  leftSection={<IconMinus size={18} />}
-                  loading={committing}
-                  disabled={!canAdjustStock}
-                  onClick={() => commit('subtract')}
-                >
-                  <Trans>Subtract</Trans>
-                </Button>
-              </Group>
-            </Stack>
-          </Card>
-        )}
-      </Stack>
+      <QuickCountScannerProvider
+        scanTarget={scanTarget}
+        setScanTarget={setScanTarget}
+        cameraAvailable={cameraAvailable}
+        setCameraAvailable={setCameraAvailable}
+        onQtyPhotoFallback={() => qtyPhotoFallbackRef.current()}
+      >
+        <QuickCountWorkbench
+          onRegisterQtyPhotoFallback={(open) => {
+            qtyPhotoFallbackRef.current = open;
+          }}
+        />
+      </QuickCountScannerProvider>
     </>
   );
 }

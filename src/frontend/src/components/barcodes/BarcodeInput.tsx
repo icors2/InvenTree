@@ -43,6 +43,16 @@ export type BarcodeInputProps = {
   placardScanMode?: boolean;
   /** JPEG still frame for server-side placard QTY OCR while the camera is open. */
   onPlacardOcrFrame?: (frame: Blob) => void;
+  /** When false, keep the camera stream but pause barcode decode loops. */
+  analysisActive?: boolean;
+  /** Start the camera automatically when mounted (Quick Count). */
+  autoStartCamera?: boolean;
+  /** Keep accumulating distinct barcodes for the placard session (debounced multi-scan). */
+  continuousBarcodeAccumulation?: boolean;
+  /** Parent schedules placard OCR; camera only captures frames on request. */
+  deferPlacardOcrToParent?: boolean;
+  sessionResetKey?: number;
+  onCameraAvailabilityChange?: (available: boolean) => void;
 };
 
 export function BarcodeInput({
