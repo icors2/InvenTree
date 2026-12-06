@@ -25,6 +25,7 @@ type Props = Readonly<{
     bottom: number;
   }) => void;
   onDismiss: () => void;
+  onRetakePlacard?: () => void;
   onBarcodeTap: (hit: PlacardBarcodeHit) => void;
 }>;
 
@@ -41,6 +42,7 @@ export function QuickCountPlacardSnapReview({
   focusHint,
   onRetryCrop,
   onDismiss,
+  onRetakePlacard,
   onBarcodeTap
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -246,6 +248,16 @@ export function QuickCountPlacardSnapReview({
         >
           <Trans>Retry selection</Trans>
         </Button>
+        {onRetakePlacard && (
+          <Button
+            size='compact-sm'
+            variant='light'
+            loading={busy}
+            onClick={onRetakePlacard}
+          >
+            <Trans>Retake photo</Trans>
+          </Button>
+        )}
         <Button size='compact-sm' variant='subtle' onClick={onDismiss}>
           <Trans>Next placard</Trans>
         </Button>

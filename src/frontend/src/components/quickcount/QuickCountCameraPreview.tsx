@@ -21,7 +21,9 @@ export type QuickCountCameraHandle = {
   takeSnapBlob: () => Promise<Blob | null>;
   stopPreview: () => void;
   startPreview: () => Promise<boolean>;
+  ensurePreviewReady: (timeoutMs?: number) => Promise<boolean>;
   isPreviewReady: () => boolean;
+  hasLiveTrack: () => boolean;
 };
 
 type QuickCountCameraPreviewProps = {
@@ -160,10 +162,15 @@ export const QuickCountCameraPreview = forwardRef<
       return false;
     }
     const existing = liveTrack(streamRef.current);
-    if (existing && videoRef.current.videoWidth > 0) {
-      setReady(true);
+    if (existing) {
+      if (videoRef.current.srcObject !== streamRef.current) {
+        videoRef.current.srcObject = streamRef.current;
+        await videoRef.current.play().catch(() => undefined);
+      }
+      const ready = await waitForVideoFrame(videoRef.current, 8000);
       onAvailabilityChange?.(true);
-      return true;
+      setReady(ready);
+      return ready;
     }
     stopPreview();
     try {
@@ -220,11 +227,27 @@ export const QuickCountCameraPreview = forwardRef<
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [startPreview]);
 
+  const ensurePreviewReady = useCallback(
+    async (timeoutMs = 12_000): Promise<boolean> => {
+      if (liveTrack(streamRef.current) && previewReadyRef.current) {
+        return true;
+      }
+      const started = await startPreview();
+      if (!started || !videoRef.current) {
+        return false;
+      }
+      return waitForVideoFrame(videoRef.current, timeoutMs);
+    },
+    [startPreview]
+  );
+
   useImperativeHandle(
     ref,
     () => ({
       stopPreview,
       startPreview,
+      ensurePreviewReady,
+      hasLiveTrack: () => Boolean(liveTrack(streamRef.current)),
       isPreviewReady: () => previewReadyRef.current,
       takeSnapBlob: async () => {
         const video = videoRef.current;
@@ -235,7 +258,7 @@ export const QuickCountCameraPreview = forwardRef<
 
         if (!liveTrack(streamRef.current)) {
           logSnapDebug('take_snap_track_ended_reacquire');
-          const ok = await startPreview();
+          const ok = await ensurePreviewReady(12_000);
           if (!ok) {
             return null;
           }
@@ -274,7 +297,7 @@ export const QuickCountCameraPreview = forwardRef<
         return canvasBlob;
       }
     }),
-    [startPreview, stopPreview]
+    [ensurePreviewReady, stopPreview]
   );
 
   return (

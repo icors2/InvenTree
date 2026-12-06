@@ -7,6 +7,7 @@ import {
 } from '@lib/functions/shopFloorBarcode';
 import { postQuickCountBarcode } from './UseQuickCountBarcode';
 import type { QuickCountPart } from './UseQuickCountStock';
+import { quickCountPartFromPayload } from './quickCountApiPayload';
 
 export type QuickCountScanTarget = 'placard' | 'location' | 'order';
 
@@ -88,8 +89,11 @@ export function useQuickCountScanRouter(
           continue;
         }
 
-        if (data.part?.pk && target === 'placard') {
-          applyPartFromApi(data.part);
+        if (data.part && target === 'placard') {
+          const normalized = quickCountPartFromPayload(data.part);
+          if (normalized) {
+            applyPartFromApi(normalized);
+          }
           continue;
         }
 

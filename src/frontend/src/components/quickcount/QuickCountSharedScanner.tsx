@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Card,
+  Group,
   LoadingOverlay,
   Stack,
   Text
@@ -31,6 +32,8 @@ import { isAppleMobileDevice } from './quickCountCaptureEnv';
 import { preparePlacardUploadJpeg } from './quickCountPlacardImage';
 import { logSnapDebug } from './quickCountSnapDebug';
 
+const SNAP_FLOW_TIMEOUT_MS = 25_000;
+
 const TARGET_BANNER: Record<
   Exclude<QuickCountScanTarget, 'placard'>,
   string
@@ -39,6 +42,26 @@ const TARGET_BANNER: Record<
   order: t`Snap or scan MO/SO — camera above`,
   qty: t`Snap placard to read quantity — camera above`
 };
+
+function withSnapTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error('snap_timeout'));
+    }, timeoutMs);
+    promise
+      .then((value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      })
+      .catch((error) => {
+        window.clearTimeout(timer);
+        reject(error);
+      });
+  });
+}
 
 type SnapState = {
   url: string;
@@ -56,7 +79,9 @@ export function QuickCountSharedScanner({
   hasOrder,
   hasQty,
   onPlacardResult,
-  onWedgeScan
+  onWedgeScan,
+  onlyFillEmptyPlacardFields = false,
+  onPlacardRetakeRequested
 }: Readonly<{
   processing: boolean;
   scanError?: string;
@@ -67,17 +92,15 @@ export function QuickCountSharedScanner({
   hasQty: boolean;
   onPlacardResult: (
     result: ReadPlacardResult,
-    target: QuickCountScanTarget
+    target: QuickCountScanTarget,
+    options?: { onlyFillEmpty?: boolean }
   ) => void;
   onWedgeScan: (barcode: string) => void;
+  onlyFillEmptyPlacardFields?: boolean;
+  onPlacardRetakeRequested?: () => void;
 }>) {
-  const {
-    scanTarget,
-    snapRequestId,
-    scannerSectionRef,
-    setCameraAvailable,
-    clearTargetScan
-  } = useQuickCountScanner();
+  const { scanTarget, scannerSectionRef, setCameraAvailable, clearTargetScan } =
+    useQuickCountScanner();
 
   const cameraRef = useRef<QuickCountCameraHandle>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -105,6 +128,12 @@ export function QuickCountSharedScanner({
     }
   }, [placardClearKey, releaseSnapAssets, clearTargetScan]);
 
+  useEffect(() => {
+    if (scanTarget !== 'placard') {
+      releaseSnapAssets();
+    }
+  }, [scanTarget, releaseSnapAssets]);
+
   const expectForTarget = (
     target: QuickCountScanTarget
   ): 'placard' | 'location' | 'order' | 'qty' => {
@@ -128,7 +157,9 @@ export function QuickCountSharedScanner({
         crop: options?.crop,
         cropRetry: options?.cropRetry
       });
-      onPlacardResult(result, target);
+      onPlacardResult(result, target, {
+        onlyFillEmpty: target === 'placard' && onlyFillEmptyPlacardFields
+      });
       if (result.barcodes?.length) {
         setSnap((prev) =>
           prev ? { ...prev, barcodes: result.barcodes ?? prev.barcodes } : prev
@@ -136,11 +167,15 @@ export function QuickCountSharedScanner({
       }
       return result;
     },
-    [onPlacardResult]
+    [onPlacardResult, onlyFillEmptyPlacardFields]
   );
 
   const ingestStill = useCallback(
-    async (nativeBlob: Blob, target: QuickCountScanTarget) => {
+    async (
+      nativeBlob: Blob,
+      target: QuickCountScanTarget,
+      ingestOptions?: { keepReview?: boolean }
+    ) => {
       setSnapping(true);
       try {
         const {
@@ -158,17 +193,23 @@ export function QuickCountSharedScanner({
         snapUploadRef.current = uploadBlob;
         const url = URL.createObjectURL(uploadBlob);
         const result = await runRead(uploadBlob, target);
-        setSnap({
-          url,
-          width,
-          height,
-          barcodes: result.barcodes ?? []
-        });
+        const keepReview = ingestOptions?.keepReview ?? target === 'placard';
+        if (keepReview) {
+          setSnap({
+            url,
+            width,
+            height,
+            barcodes: result.barcodes ?? []
+          });
+        } else {
+          releaseSnapAssets();
+          clearTargetScan();
+        }
       } finally {
         setSnapping(false);
       }
     },
-    [releaseSnapAssets, runRead]
+    [clearTargetScan, releaseSnapAssets, runRead]
   );
 
   const finishFilePicker = useCallback((blob: Blob | null) => {
@@ -210,32 +251,52 @@ export function QuickCountSharedScanner({
     const target = scanTarget;
     setSnapping(true);
     try {
-      if (!cameraRef.current?.isPreviewReady()) {
-        const ok = await cameraRef.current?.startPreview();
-        if (ok) {
+      await withSnapTimeout(
+        (async () => {
+          const ready =
+            (await cameraRef.current?.ensurePreviewReady(12_000)) ?? false;
+          if (!ready) {
+            setCameraAvailable(false);
+            showNotification({
+              color: 'red',
+              title: t`Camera not ready`,
+              message: t`Allow camera access or try again. The preview timed out.`
+            });
+            return;
+          }
           setCameraAvailable(true);
-        }
-      }
 
-      let blob = (await cameraRef.current?.takeSnapBlob()) ?? null;
-      if (!blob) {
-        await cameraRef.current?.startPreview();
-        blob = (await cameraRef.current?.takeSnapBlob()) ?? null;
-      }
+          let blob = (await cameraRef.current?.takeSnapBlob()) ?? null;
+          if (!blob && !cameraRef.current?.hasLiveTrack()) {
+            blob = (await cameraRef.current?.takeSnapBlob()) ?? null;
+          }
 
-      if (!blob) {
-        logSnapDebug('in_page_capture_exhausted');
+          if (!blob) {
+            logSnapDebug('in_page_capture_exhausted');
+            showNotification({
+              color: 'orange',
+              title: t`In-page camera snap failed`,
+              message: showNativeCameraOption
+                ? t`Use “Use iPad camera app” below if the live preview will not capture.`
+                : t`Check camera permission and try again.`
+            });
+            return;
+          }
+
+          await ingestStill(blob, target, {
+            keepReview: target === 'placard'
+          });
+        })(),
+        SNAP_FLOW_TIMEOUT_MS
+      );
+    } catch (error) {
+      if ((error as Error)?.message === 'snap_timeout') {
         showNotification({
-          color: 'orange',
-          title: t`In-page camera snap failed`,
-          message: showNativeCameraOption
-            ? t`Use “Use iPad camera app” below if the live preview will not capture.`
-            : t`Check camera permission and try again.`
+          color: 'red',
+          title: t`Camera timed out`,
+          message: t`Snap took too long. Cancel field scan or try again.`
         });
-        return;
       }
-
-      await ingestStill(blob, target);
     } finally {
       setSnapping(false);
     }
@@ -247,18 +308,21 @@ export function QuickCountSharedScanner({
     try {
       const blob = await pickNativeCameraStill();
       if (blob) {
-        await ingestStill(blob, target);
+        await ingestStill(blob, target, { keepReview: target === 'placard' });
       }
     } finally {
       setSnapping(false);
     }
   }, [ingestStill, pickNativeCameraStill, scanTarget]);
 
-  useEffect(() => {
-    if (snapRequestId > 0) {
-      void performInPageSnap();
-    }
-  }, [snapRequestId, performInPageSnap]);
+  const snapButtonLabel =
+    scanTarget === 'placard'
+      ? t`Snap placard`
+      : scanTarget === 'location'
+        ? t`Snap location`
+        : scanTarget === 'order'
+          ? t`Snap MO/SO`
+          : t`Snap for quantity`;
 
   const banner =
     scanTarget !== 'placard' ? TARGET_BANNER[scanTarget] : undefined;
@@ -304,7 +368,19 @@ export function QuickCountSharedScanner({
 
           {banner && (
             <Alert color='blue' variant='light' p='xs'>
-              {banner}
+              <Group justify='space-between' wrap='nowrap' gap='xs'>
+                <Text size='sm' style={{ flex: 1 }}>
+                  {banner}
+                </Text>
+                <Button
+                  type='button'
+                  size='compact-xs'
+                  variant='subtle'
+                  onClick={() => clearTargetScan()}
+                >
+                  <Trans>Cancel</Trans>
+                </Button>
+              </Group>
             </Alert>
           )}
 
@@ -326,7 +402,7 @@ export function QuickCountSharedScanner({
                 disabled={!previewReady}
                 onClick={() => void performInPageSnap()}
               >
-                <Trans>Snap placard</Trans>
+                {snapButtonLabel}
               </Button>
               {showNativeCameraOption && (
                 <Button
@@ -365,6 +441,11 @@ export function QuickCountSharedScanner({
               onDismiss={() => {
                 releaseSnapAssets();
                 clearTargetScan();
+              }}
+              onRetakePlacard={() => {
+                onPlacardRetakeRequested?.();
+                releaseSnapAssets();
+                void performInPageSnap();
               }}
               onBarcodeTap={(hit) => void tapBarcode(hit)}
             />
