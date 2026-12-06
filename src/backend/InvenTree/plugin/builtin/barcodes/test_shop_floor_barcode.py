@@ -296,8 +296,94 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         payload = read_placard_still(jpeg, self.user)
         self.assertEqual(payload['stocklocation']['pk'], self.location.pk)
 
+    def test_read_placard_still_fails_at_preview_stream_resolution(self):
+        """Canvas snap at low preview resolution loses barcode decode (PR #12 regression)."""
+        try:
+            import zxingcpp  # noqa: F401
+            from PIL import Image
+        except ImportError:
+            self.skipTest('zxing-cpp or Pillow not installed')
+
+        from io import BytesIO
+
+        import barcode
+        from barcode.writer import ImageWriter
+
+        W, H = 2400, 3200
+        photo = Image.new('RGB', (W, H), (250, 250, 245))
+        buf = BytesIO()
+        barcode.get_barcode_class('code128')('SNAP-IPN-77', writer=ImageWriter()).write(
+            buf
+        )
+        buf.seek(0)
+        bc = Image.open(buf).convert('RGB')
+        target_w = int(W * 0.42)
+        bc = bc.resize(
+            (target_w, int(bc.height * target_w / bc.width)), Image.Resampling.LANCZOS
+        )
+        photo.paste(bc, (W // 2 - bc.width // 2, H // 2 - bc.height // 2))
+
+        full = BytesIO()
+        photo.save(full, format='JPEG', quality=90)
+        full_payload = read_placard_still(full.getvalue(), self.user)
+        self.assertEqual(full_payload['part']['pk'], self.part.pk)
+
+        preview_w, preview_h = 640, 853
+        low = photo.resize((preview_w, preview_h), Image.Resampling.LANCZOS)
+        low_buf = BytesIO()
+        low.save(low_buf, format='JPEG', quality=85)
+        low_bytes = low_buf.getvalue()
+        low_payload = read_placard_still(low_bytes, self.user)
+        self.assertFalse(
+            low_payload.get('part'),
+            msg=(
+                '640px-wide canvas-equivalent upload should not decode a small '
+                f'barcode on a large placard (bytes={len(low_bytes)})'
+            ),
+        )
+        self.assertEqual(len(low_payload.get('barcodes', [])), 0)
+
+    def test_read_placard_still_decodes_at_high_res_square(self):
+        """High-res square still (~ImageCapture) decodes; same scene at preview width does not."""
+        try:
+            import zxingcpp  # noqa: F401
+            from PIL import Image
+        except ImportError:
+            self.skipTest('zxing-cpp or Pillow not installed')
+
+        from io import BytesIO
+
+        import barcode
+        from barcode.writer import ImageWriter
+
+        W, H = 2400, 3200
+        photo = Image.new('RGB', (W, H), (250, 250, 245))
+        buf = BytesIO()
+        barcode.get_barcode_class('code128')('SNAP-IPN-77', writer=ImageWriter()).write(
+            buf
+        )
+        buf.seek(0)
+        bc = Image.open(buf).convert('RGB')
+        target_w = int(W * 0.42)
+        bc = bc.resize(
+            (target_w, int(bc.height * target_w / bc.width)), Image.Resampling.LANCZOS
+        )
+        photo.paste(bc, (W // 2 - bc.width // 2, H // 2 - bc.height // 2))
+
+        hi = photo.resize((1920, 1920), Image.Resampling.LANCZOS)
+        hi_buf = BytesIO()
+        hi.save(hi_buf, format='JPEG', quality=95)
+        hi_payload = read_placard_still(hi_buf.getvalue(), self.user)
+        self.assertEqual(hi_payload['part']['pk'], self.part.pk)
+
+        low = photo.resize((640, 853), Image.Resampling.LANCZOS)
+        low_buf = BytesIO()
+        low.save(low_buf, format='JPEG', quality=95)
+        low_payload = read_placard_still(low_buf.getvalue(), self.user)
+        self.assertFalse(low_payload.get('part'))
+
     def test_read_placard_still_decodes_after_downscale(self):
-        """Downscaled JPEG (shop-floor upload size) still decodes synthetic barcode."""
+        """Server still decodes a large synthetic barcode when shrunk to 1920 edge."""
         try:
             import zxingcpp  # noqa: F401
             from PIL import Image

@@ -46,4 +46,12 @@ assert.equal(
   false
 );
 
+function squareCoverCaptureSide(videoWidth, videoHeight) {
+  return Math.min(videoWidth, videoHeight);
+}
+
+assert.equal(squareCoverCaptureSide(1920, 1080), 1080);
+assert.equal(squareCoverCaptureSide(720, 1280), 720);
+assert.equal(squareCoverCaptureSide(1280, 1280), 1280);
+
 console.log('quickCountVideoFrame.test.mjs: OK');
