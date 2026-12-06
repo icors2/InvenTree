@@ -10,14 +10,20 @@ from __future__ import annotations
 
 import re
 
+from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
+from django.urls import path
+from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
+from django.views import View
 
 import structlog
 
 from part.models import Part
 from plugin import InvenTreePlugin
-from plugin.mixins import BarcodeMixin, SettingsMixin
-from stock.models import StockLocation
+from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
+from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
+from stock.models import StockItem, StockLocation
 from users.permissions import check_user_permission
 
 logger = structlog.get_logger('inventree')
@@ -30,7 +36,9 @@ def normalize_barcode(barcode_data: str) -> str:
     if not isinstance(barcode_data, str):
         return ''
 
-    return barcode_data.strip()
+    data = barcode_data.strip()
+    # Code 39 start/stop characters from some scanners
+    return data.strip('*')
 
 
 def match_part_by_ipn(barcode_data: str) -> Part | None:
@@ -99,7 +107,7 @@ def resolve_stock_location_by_name(
 
 def matches_order_ref(barcode_data: str, regex: str) -> bool:
     """Return True if trimmed barcode data matches the order reference pattern."""
-    data = normalize_barcode(barcode_data)
+    data = normalize_barcode(barcode_data).upper()
 
     if not data:
         return False
@@ -111,7 +119,41 @@ def matches_order_ref(barcode_data: str, regex: str) -> bool:
     return pattern.fullmatch(data) is not None
 
 
-class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
+class ShopFloorBarcodePlacardOcrView(View):
+    """POST a still frame; return parsed placard quantity when Tesseract is available."""
+
+    http_method_names = ['post']
+
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Require a logged-in session for placard OCR uploads."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        """Accept a JPEG frame and return parsed ``qty`` when found."""
+        if not request.user.is_authenticated:
+            return JsonResponse({}, status=401)
+
+        if not check_user_permission(request.user, StockItem, 'view'):
+            return JsonResponse({}, status=403)
+
+        upload = request.FILES.get('image')
+        if not upload:
+            return JsonResponse({})
+
+        data = upload.read(6 * 1024 * 1024)
+        qty, raw_text = ocr_placard_image_bytes(data)
+
+        payload: dict = {}
+        if raw_text:
+            payload['raw_text'] = raw_text
+        if qty is not None:
+            payload['qty'] = qty
+
+        return JsonResponse(payload)
+
+
+class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePlugin):
     """Barcode plugin for shop-floor placard part IPNs and order references."""
 
     NAME = 'ShopFloorBarcodePlugin'
@@ -121,7 +163,7 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
         'Match part IPN barcodes, stock location name labels, and '
         'manufacturing/sales order line references from shop floor placards'
     )
-    VERSION = '1.0.0'
+    VERSION = '1.1.0'
     AUTHOR = _("Chris O'Neal InvenTree fork")
 
     # After internal InvenTree barcodes, before supplier-specific plugins.
@@ -163,8 +205,9 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
         )
 
         if matches_order_ref(data, order_regex):
+            order_ref = normalize_barcode(data).upper()
             return {
-                'order_ref': data,
+                'order_ref': order_ref,
                 'match_type': 'order_ref',
                 'success': _('Recognized order reference barcode'),
             }
@@ -186,3 +229,9 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
             }
 
         return None
+
+    def setup_urls(self):
+        """Custom endpoints for shop-floor Quick Count."""
+        return [
+            path('ocr-qty/', ShopFloorBarcodePlacardOcrView.as_view(), name='ocr-qty')
+        ]

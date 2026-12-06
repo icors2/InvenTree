@@ -1,12 +1,19 @@
 """Unit tests for ShopFloorBarcodePlugin."""
 
+import json
+from unittest.mock import patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import RequestFactory
 from django.urls import reverse
 
 from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part
 from plugin import registry
+from plugin.builtin.barcodes.placard_ocr import extract_qty_from_ocr_text
 from plugin.builtin.barcodes.shop_floor_barcode import (
     DEFAULT_ORDER_REF_REGEX,
+    ShopFloorBarcodePlacardOcrView,
     match_part_by_ipn,
     matches_order_ref,
     resolve_stock_location_by_name,
@@ -29,7 +36,7 @@ class ShopFloorBarcodeHelperTests(InvenTreeAPITestCase):
         self.assertTrue(matches_order_ref('FIT0027362-002-0101', regex))
         self.assertTrue(matches_order_ref('FIT0027362-002-01', regex))
 
-        self.assertFalse(matches_order_ref('fab0018526-003-01', regex))
+        self.assertTrue(matches_order_ref('fab0018526-003-01', regex))
         self.assertFalse(matches_order_ref('ANX70LFT-P01', regex))
         self.assertFalse(matches_order_ref('', regex))
         # Helper trims whitespace (same as /api/barcode/ scan endpoint)
@@ -38,6 +45,21 @@ class ShopFloorBarcodeHelperTests(InvenTreeAPITestCase):
     def test_invalid_regex(self):
         """Invalid regex does not raise and never matches."""
         self.assertFalse(matches_order_ref('FAB0018526-003-01', '[invalid'))
+
+    def test_extract_qty_from_placard_text(self):
+        """Parse QTY from synthetic placard OCR text; ignore OF and NEXT OP."""
+        sample = """
+FAKE-WGT-P01
+ORD0099999
+QTY:  4   OF:  4   NEXT OP: 800
+FAB0099999-001-0101
+"""
+        self.assertEqual(extract_qty_from_ocr_text(sample), 4)
+
+    def test_extract_qty_ocr_digit_confusion(self):
+        """Common OCR character swaps in the QTY digit run."""
+        self.assertEqual(extract_qty_from_ocr_text('QTY: O4 OF: 12'), 4)
+        self.assertEqual(extract_qty_from_ocr_text('qty. l2 next'), 12)
 
     def test_location_name_helpers(self):
         """Location name resolution is case-insensitive when unique."""
@@ -123,6 +145,12 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
 
         self.assertEqual(data['plugin'], PLUGIN_NAME)
         self.assertEqual(data['order_ref'], barcode)
+
+    def test_order_ref_scan_case_insensitive(self):
+        """Order barcode matching ignores case and Code 39 asterisks."""
+        barcode = '*fit0027362-002-0101*'
+        data = self.scan(barcode)
+        self.assertEqual(data['order_ref'], 'FIT0027362-002-0101')
         self.assertEqual(data['match_type'], 'order_ref')
         self.assertNotIn('part', data)
 
@@ -152,3 +180,46 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
 
         item.refresh_from_db()
         self.assertEqual(item.get_metadata('order_ref'), order_ref)
+
+    def test_placard_ocr_qty_endpoint(self):
+        """Authenticated POST returns parsed qty from mocked OCR."""
+        factory = RequestFactory()
+        fake_jpeg = SimpleUploadedFile(
+            'frame.jpg', b'fake-image-bytes', content_type='image/jpeg'
+        )
+
+        with patch(
+            'plugin.builtin.barcodes.shop_floor_barcode.ocr_placard_image_bytes',
+            return_value=(4, 'QTY: 4 OF: 4'),
+        ) as ocr_mock:
+            request = factory.post(
+                '/plugin/shopfloorbarcode/ocr-qty/',
+                data={'image': fake_jpeg},
+                format='multipart',
+            )
+            request.user = self.user
+            response = ShopFloorBarcodePlacardOcrView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        ocr_mock.assert_called_once()
+        payload = json.loads(response.content)
+        self.assertEqual(payload.get('qty'), 4)
+        self.assertIn('raw_text', payload)
+
+        fake_jpeg_2 = SimpleUploadedFile(
+            'frame2.jpg', b'fake-image-bytes-2', content_type='image/jpeg'
+        )
+        with patch(
+            'plugin.builtin.barcodes.shop_floor_barcode.ocr_placard_image_bytes',
+            return_value=(None, ''),
+        ):
+            request = factory.post(
+                '/plugin/shopfloorbarcode/ocr-qty/',
+                data={'image': fake_jpeg_2},
+                format='multipart',
+            )
+            request.user = self.user
+            response = ShopFloorBarcodePlacardOcrView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('qty', json.loads(response.content))

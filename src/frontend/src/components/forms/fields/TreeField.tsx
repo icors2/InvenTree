@@ -15,7 +15,15 @@ import {
   IconX
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import type { FieldValues, UseControllerReturn } from 'react-hook-form';
 import type { NavigateFunction } from 'react-router-dom';
 
@@ -413,7 +421,28 @@ function TreeFieldComponent({
                 : (definition.placeholder ?? genericPlaceholder ?? t`Select...`)
             }
             disabled={definition.disabled}
-            comboboxProps={{ withinPortal: true }}
+            comboboxProps={{
+              withinPortal: true,
+              onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+                if (!definition.onSearchSubmit) {
+                  return;
+                }
+                if (
+                  event.key !== 'Enter' &&
+                  event.key !== String.fromCharCode(4)
+                ) {
+                  return;
+                }
+                const target = event.target as HTMLInputElement | null;
+                const text = (target?.value ?? searchValue).trim();
+                if (!text) {
+                  return;
+                }
+                event.preventDefault();
+                void definition.onSearchSubmit(text);
+                setSearchValue('');
+              }
+            }}
             maxDropdownHeight={300}
             nothingFoundMessage={
               query.isFetching ? t`Loading...` : t`No results found`
@@ -496,7 +525,7 @@ function TreeFieldComponent({
             }}
           />
         </Expand>
-        {addBarcodeField && (
+        {addBarcodeField && !definition.hideBarcodeButton && (
           <ScanButton modelType={model} onScanSuccess={onBarcodeScan} />
         )}
       </Group>

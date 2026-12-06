@@ -46,6 +46,7 @@ pint                                    # Unit conversion
 pip-licenses                            # License information for installed packages
 ppf.datamatrix                          # Data Matrix barcode generator
 pypdf                                   # PDF manipulation tools
+pytesseract                             # Local placard OCR (needs system tesseract-ocr)
 python-barcode[images]                  # Barcode generator
 python-dotenv                           # Environment variable management
 pyyaml                                  # YAML parsing
