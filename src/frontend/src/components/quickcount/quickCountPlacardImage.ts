@@ -1,4 +1,4 @@
-const UPLOAD_MAX_EDGE = 3000;
+const UPLOAD_MAX_EDGE = 2400;
 const UPLOAD_JPEG_QUALITY = 0.9;
 
 export async function blobToImageBitmap(
