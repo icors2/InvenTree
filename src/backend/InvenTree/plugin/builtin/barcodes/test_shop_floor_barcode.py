@@ -29,7 +29,7 @@ class ShopFloorBarcodeHelperTests(InvenTreeAPITestCase):
         self.assertTrue(matches_order_ref('FIT0027362-002-0101', regex))
         self.assertTrue(matches_order_ref('FIT0027362-002-01', regex))
 
-        self.assertFalse(matches_order_ref('fab0018526-003-01', regex))
+        self.assertTrue(matches_order_ref('fab0018526-003-01', regex))
         self.assertFalse(matches_order_ref('ANX70LFT-P01', regex))
         self.assertFalse(matches_order_ref('', regex))
         # Helper trims whitespace (same as /api/barcode/ scan endpoint)
@@ -123,6 +123,12 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
 
         self.assertEqual(data['plugin'], PLUGIN_NAME)
         self.assertEqual(data['order_ref'], barcode)
+
+    def test_order_ref_scan_case_insensitive(self):
+        """Order barcode matching ignores case and Code 39 asterisks."""
+        barcode = '*fit0027362-002-0101*'
+        data = self.scan(barcode)
+        self.assertEqual(data['order_ref'], 'FIT0027362-002-0101')
         self.assertEqual(data['match_type'], 'order_ref')
         self.assertNotIn('part', data)
 

@@ -34,6 +34,13 @@ export type BarcodeInputProps = {
   label?: string;
   actionText?: string;
   resetKey?: number;
+  /**
+   * When > 0, accumulate distinct camera reads for this many ms before
+   * calling onMultiScan (or onScan for a single value).
+   */
+  collectWindowMs?: number;
+  /** Wider scan region and 1D symbologies for shop-floor placards (iPad Safari). */
+  placardScanMode?: boolean;
 };
 
 export function BarcodeInput({
@@ -46,7 +53,9 @@ export function BarcodeInput({
   showSubmitButton = true,
   label = t`Barcode`,
   actionText = t`Scan`,
-  resetKey
+  resetKey,
+  collectWindowMs,
+  placardScanMode
 }: Readonly<BarcodeInputProps>) {
   const globalSettings = useGlobalSettingsState();
 
@@ -104,6 +113,8 @@ export function BarcodeInput({
           <BarcodeCameraInput
             onScan={onScanBarcode}
             onMultiScan={onMultiScan}
+            collectWindowMs={collectWindowMs}
+            placardScanMode={placardScanMode}
           />
         );
       case 'scanner':

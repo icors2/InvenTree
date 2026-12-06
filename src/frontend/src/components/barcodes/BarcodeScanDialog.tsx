@@ -39,7 +39,9 @@ export default function BarcodeScanDialog({
   modelType,
   allowMultiple = false,
   onClose,
-  onScanSuccess
+  onScanSuccess,
+  placardScanMode = false,
+  collectWindowMs
 }: Readonly<{
   title?: string;
   opened: boolean;
@@ -48,6 +50,8 @@ export default function BarcodeScanDialog({
   allowMultiple?: boolean;
   onClose: () => void;
   onScanSuccess?: BarcodeScanSuccessCallback;
+  placardScanMode?: boolean;
+  collectWindowMs?: number;
 }>) {
   const navigate = useNavigate();
 
@@ -67,6 +71,8 @@ export default function BarcodeScanDialog({
           modelType={modelType}
           allowMultiple={allowMultiple}
           callback={callback}
+          placardScanMode={placardScanMode}
+          collectWindowMs={collectWindowMs}
         />
       </Box>
     </Modal>
@@ -79,7 +85,9 @@ export function ScanInputHandler({
   allowMultiple = false,
   onClose,
   onScanSuccess,
-  navigate
+  navigate,
+  placardScanMode = false,
+  collectWindowMs
 }: Readonly<{
   callback?: BarcodeScanCallback;
   onClose: () => void;
@@ -87,6 +95,8 @@ export function ScanInputHandler({
   modelType?: ModelType;
   allowMultiple?: boolean;
   navigate: NavigateFunction;
+  placardScanMode?: boolean;
+  collectWindowMs?: number;
 }>) {
   const [error, setError] = useState<string>('');
   const [processing, setProcessing] = useState<boolean>(false);
@@ -207,13 +217,25 @@ export function ScanInputHandler({
     [allowMultiple, callback, defaultScan, keepOpen, modelType, onClose]
   );
 
+  const onMultiScan = useCallback(
+    (barcodes: string[]) => {
+      for (const barcode of barcodes) {
+        onScan(barcode);
+      }
+    },
+    [onScan]
+  );
+
   return (
     <Stack gap='xs'>
       <BarcodeInput
         onScan={onScan}
+        onMultiScan={onMultiScan}
         error={error}
         processing={processing}
         resetKey={resetKey}
+        placardScanMode={placardScanMode}
+        collectWindowMs={collectWindowMs}
       />
       {allowMultiple && (
         <Checkbox

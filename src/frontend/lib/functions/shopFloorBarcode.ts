@@ -12,11 +12,22 @@ export function normalizeBarcode(data: string): string {
   return data.trim();
 }
 
+/** Trim and remove Code 39 start/stop asterisks from scanner output. */
+export function sanitizeScannedBarcode(data: string): string {
+  const trimmed = normalizeBarcode(data);
+  return trimmed.replace(/^\*+|\*+$/g, '');
+}
+
+/** Normalize placard text for order-ref regex matching. */
+export function normalizeOrderRefCandidate(data: string): string {
+  return sanitizeScannedBarcode(data).toUpperCase();
+}
+
 export function matchesOrderRef(
   barcodeData: string,
   regex: string = DEFAULT_ORDER_REF_REGEX
 ): boolean {
-  const data = normalizeBarcode(barcodeData);
+  const data = normalizeOrderRefCandidate(barcodeData);
   if (!data) {
     return false;
   }
@@ -27,16 +38,33 @@ export function matchesOrderRef(
   }
 }
 
+/**
+ * If raw scan text is an MO/SO placard barcode, return normalized order ref.
+ */
+export function extractOrderRefFromScan(
+  barcodeData: string,
+  regex: string = DEFAULT_ORDER_REF_REGEX
+): string | null {
+  const data = normalizeOrderRefCandidate(barcodeData);
+  if (!data) {
+    return null;
+  }
+  if (matchesOrderRef(data, regex)) {
+    return data;
+  }
+  return null;
+}
+
 /** Prefer the longest (most specific) MO/SO placard barcode. */
 export function preferLongerOrderRef(
   current: string | undefined,
   next: string
 ): string {
-  const normalized = normalizeBarcode(next);
+  const normalized = normalizeOrderRefCandidate(next);
   if (!current) {
     return normalized;
   }
-  const existing = normalizeBarcode(current);
+  const existing = normalizeOrderRefCandidate(current);
   return normalized.length > existing.length ? normalized : existing;
 }
 
@@ -46,7 +74,7 @@ export function classifyShopFloorScan(
   barcodeData: string,
   orderRegex: string = DEFAULT_ORDER_REF_REGEX
 ): ShopFloorScanKind {
-  if (matchesOrderRef(barcodeData, orderRegex)) {
+  if (extractOrderRefFromScan(barcodeData, orderRegex)) {
     return 'order_ref';
   }
   return 'needs_api';

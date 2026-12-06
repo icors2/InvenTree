@@ -17,7 +17,11 @@ import {
   IconPlayerStopFilled,
   IconX
 } from '@tabler/icons-react';
-import { type CameraDevice, Html5Qrcode } from 'html5-qrcode';
+import {
+  type CameraDevice,
+  Html5Qrcode,
+  Html5QrcodeSupportedFormats
+} from 'html5-qrcode';
 import { useEffect, useRef, useState } from 'react';
 import Expand from '../items/Expand';
 import type { BarcodeInputProps } from './BarcodeInput';
@@ -59,6 +63,18 @@ declare global {
 // on the CPU.
 const NATIVE_DETECT_INTERVAL_MS = 100;
 
+const PLACARD_BARCODE_FORMATS = [
+  Html5QrcodeSupportedFormats.CODE_128,
+  Html5QrcodeSupportedFormats.CODE_39,
+  Html5QrcodeSupportedFormats.CODE_93,
+  Html5QrcodeSupportedFormats.ITF,
+  Html5QrcodeSupportedFormats.CODABAR,
+  Html5QrcodeSupportedFormats.QR_CODE,
+  Html5QrcodeSupportedFormats.DATA_MATRIX,
+  Html5QrcodeSupportedFormats.PDF_417,
+  Html5QrcodeSupportedFormats.AZTEC
+];
+
 function getNativeDetector(): NativeBarcodeDetector | null {
   try {
     if (typeof window === 'undefined' || !('BarcodeDetector' in window)) {
@@ -77,7 +93,9 @@ function getNativeDetector(): NativeBarcodeDetector | null {
 
 export default function BarcodeCameraInput({
   onScan,
-  onMultiScan
+  onMultiScan,
+  collectWindowMs = 0,
+  placardScanMode = false
 }: Readonly<BarcodeInputProps>) {
   const nativeDetectorRef = useRef<NativeBarcodeDetector | null>(null);
   const [useNative, setUseNative] = useState(false);
@@ -99,6 +117,8 @@ export default function BarcodeCameraInput({
   const detectTimerRef = useRef<number | null>(null);
   const detectingRef = useRef<boolean>(false);
   const lastValueRef = useRef<string>('');
+  const collectPendingRef = useRef<Set<string>>(new Set());
+  const collectTimerRef = useRef<number | null>(null);
 
   // Legacy software scanner (fallback only)
   const legacyScannerRef = useRef<Html5Qrcode | null>(null);
@@ -110,7 +130,15 @@ export default function BarcodeCameraInput({
     setUseNative(detector !== null);
 
     if (!detector) {
-      legacyScannerRef.current = new Html5Qrcode('reader');
+      legacyScannerRef.current = new Html5Qrcode(
+        'reader',
+        placardScanMode
+          ? {
+              formatsToSupport: PLACARD_BARCODE_FORMATS,
+              verbose: false
+            }
+          : undefined
+      );
     }
 
     Html5Qrcode.getCameras().then((cameraList) => {
@@ -136,6 +164,14 @@ export default function BarcodeCameraInput({
         }
       }
     });
+  }, [placardScanMode]);
+
+  useEffect(() => {
+    return () => {
+      if (collectTimerRef.current !== null) {
+        window.clearTimeout(collectTimerRef.current);
+      }
+    };
   }, []);
 
   // Set camera value from saved id
@@ -167,11 +203,52 @@ export default function BarcodeCameraInput({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentState]);
 
-  // Common result handling with consecutive-duplicate suppression
-  function handleScanResult(value: string) {
-    if (!value || value === lastValueRef.current) return;
+  function flushCollectBuffer() {
+    const values = [...collectPendingRef.current];
+    collectPendingRef.current.clear();
+    collectTimerRef.current = null;
+    if (values.length === 0) {
+      return;
+    }
+    lastValueRef.current = values.join('|');
+    if (onMultiScan) {
+      onMultiScan(values);
+      return;
+    }
+    if (values.length === 1) {
+      onScan?.(values[0]);
+      return;
+    }
+    for (const value of values) {
+      onScan?.(value);
+    }
+  }
+
+  function ingestScanValue(value: string) {
+    if (!value) {
+      return;
+    }
+
+    const windowMs = collectWindowMs > 0 ? collectWindowMs : 0;
+    if (windowMs > 0) {
+      collectPendingRef.current.add(value);
+      if (collectTimerRef.current !== null) {
+        window.clearTimeout(collectTimerRef.current);
+      }
+      collectTimerRef.current = window.setTimeout(flushCollectBuffer, windowMs);
+      return;
+    }
+
+    if (value === lastValueRef.current) {
+      return;
+    }
     lastValueRef.current = value;
     onScan?.(value);
+  }
+
+  // Common result handling with optional placard accumulation window
+  function handleScanResult(value: string) {
+    ingestScanValue(value);
   }
 
   // --- Native (BarcodeDetector) path ---
@@ -253,14 +330,8 @@ export default function BarcodeCameraInput({
         const values = results
           .map((result) => result?.rawValue)
           .filter((value): value is string => !!value);
-        if (values.length > 1 && onMultiScan) {
-          const unique = [...new Set(values)];
-          lastValueRef.current = unique.join('|');
-          onMultiScan(unique);
-          return;
-        }
         for (const value of values) {
-          handleScanResult(value);
+          ingestScanValue(value);
         }
       }
     } catch {
@@ -297,11 +368,20 @@ export default function BarcodeCameraInput({
         .start(
           target.id,
           {
-            fps: 10,
-            qrbox: { width: 250, height: 250 },
-            aspectRatio: 1.0
+            fps: placardScanMode ? 15 : 10,
+            qrbox: placardScanMode
+              ? (width, height) => ({
+                  width: Math.min(Math.floor(width * 0.95), 920),
+                  height: Math.min(Math.floor(height * 0.45), 300)
+                })
+              : { width: 250, height: 250 },
+            aspectRatio: placardScanMode ? 1.777778 : 1.0
           },
           (decodedText) => {
+            if (collectWindowMs > 0) {
+              ingestScanValue(decodedText);
+              return;
+            }
             scanner.pause();
             handleScanResult(decodedText);
             scanner.resume();

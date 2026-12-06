@@ -25,13 +25,19 @@ export function ScanButton({
   callback,
   onScanSuccess,
   hotkey = false,
-  id
+  id,
+  placardScanMode = false,
+  collectWindowMs,
+  title
 }: Readonly<{
   modelType?: ModelType;
   callback?: BarcodeScanCallback;
   onScanSuccess?: BarcodeScanSuccessCallback;
   hotkey?: boolean;
   id?: string;
+  placardScanMode?: boolean;
+  collectWindowMs?: number;
+  title?: string;
 }>) {
   const [opened, { open, close }] = useDisclosure(false);
   const [everOpened, setEverOpened] = useState(false);
@@ -69,10 +75,13 @@ export function ScanButton({
         <Suspense fallback={null}>
           <BarcodeScanDialog
             opened={opened}
+            title={title}
             modelType={modelType}
             callback={callback}
             onClose={close}
             onScanSuccess={onScanSuccess}
+            placardScanMode={placardScanMode}
+            collectWindowMs={collectWindowMs}
           />
         </Suspense>
       )}

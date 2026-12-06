@@ -677,7 +677,7 @@ msgid "Selection Entries"
 msgstr ""
 
 #: lib/enums/ModelInformation.tsx:342
-#: src/components/barcodes/BarcodeInput.tsx:155
+#: src/components/barcodes/BarcodeInput.tsx:166
 #: src/components/buttons/StarredToggleButton.tsx:46
 #: src/components/dashboard/DashboardLayout.tsx:299
 #: src/components/editors/NotesEditor.tsx:404
@@ -709,7 +709,7 @@ msgstr ""
 #: src/pages/Index/Settings/AccountSettings/SecurityContent.tsx:178
 #: src/pages/Index/Settings/AdminCenter/HomePanel.tsx:116
 #: src/pages/part/PartPricingPanel.tsx:71
-#: src/pages/stock/QuickCount.tsx:328
+#: src/pages/stock/QuickCount.tsx:263
 #: src/states/IconState.tsx:46
 #: src/states/IconState.tsx:76
 #: src/tables/bom/BomTable.tsx:706
@@ -800,77 +800,77 @@ msgstr "Operazione completata con successo"
 #~ msgid "Title"
 #~ msgstr "Title"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:211
-#: src/components/barcodes/BarcodeCameraInput.tsx:320
+#: src/components/barcodes/BarcodeCameraInput.tsx:291
+#: src/components/barcodes/BarcodeCameraInput.tsx:403
 msgid "Error while scanning"
 msgstr "Errore durante la scansione"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:283
+#: src/components/barcodes/BarcodeCameraInput.tsx:357
 msgid "Flashlight"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:284
+#: src/components/barcodes/BarcodeCameraInput.tsx:358
 msgid "Flashlight control is not supported on this device"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:335
+#: src/components/barcodes/BarcodeCameraInput.tsx:418
 msgid "Error while stopping"
 msgstr "Errore durante l'arresto"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:382
+#: src/components/barcodes/BarcodeCameraInput.tsx:465
 msgid "Start scanning by selecting a camera and pressing the play button."
 msgstr "Inizia la scansione selezionando una fotocamera e premendo il pulsante play."
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:400
-#: src/components/barcodes/BarcodeCameraInput.tsx:407
+#: src/components/barcodes/BarcodeCameraInput.tsx:483
+#: src/components/barcodes/BarcodeCameraInput.tsx:490
 msgid "Turn off flashlight"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:400
-#: src/components/barcodes/BarcodeCameraInput.tsx:407
+#: src/components/barcodes/BarcodeCameraInput.tsx:483
+#: src/components/barcodes/BarcodeCameraInput.tsx:490
 msgid "Turn on flashlight"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:419
+#: src/components/barcodes/BarcodeCameraInput.tsx:502
 msgid "Stop scanning"
 msgstr "Interrompi la scansione"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:429
+#: src/components/barcodes/BarcodeCameraInput.tsx:512
 msgid "Start scanning"
 msgstr "Avvia scansione"
 
-#: src/components/barcodes/BarcodeInput.tsx:47
-#: src/pages/stock/QuickCount.tsx:382
+#: src/components/barcodes/BarcodeInput.tsx:54
+#: src/pages/stock/QuickCount.tsx:317
 #: src/tables/general/BarcodeScanTable.tsx:57
 #: src/tables/settings/BarcodeScanHistoryTable.tsx:64
 msgid "Barcode"
 msgstr "Codice a barre"
 
-#: src/components/barcodes/BarcodeInput.tsx:48
+#: src/components/barcodes/BarcodeInput.tsx:55
 #: src/components/barcodes/BarcodeKeyboardInput.tsx:18
 #: src/defaults/actions.tsx:173
-#: src/pages/stock/QuickCount.tsx:375
-#: src/pages/stock/QuickCount.tsx:383
+#: src/pages/stock/QuickCount.tsx:310
+#: src/pages/stock/QuickCount.tsx:318
 msgid "Scan"
 msgstr "Scansione"
 
-#: src/components/barcodes/BarcodeInput.tsx:73
+#: src/components/barcodes/BarcodeInput.tsx:82
 msgid "Camera Input"
 msgstr "Ingresso Fotocamera"
 
-#: src/components/barcodes/BarcodeInput.tsx:83
+#: src/components/barcodes/BarcodeInput.tsx:92
 msgid "Scanner Input"
 msgstr "Ingresso Scanner"
 
-#: src/components/barcodes/BarcodeInput.tsx:146
+#: src/components/barcodes/BarcodeInput.tsx:157
 msgid "Barcode Data"
 msgstr "Dati codice a barre"
 
-#: src/components/barcodes/BarcodeInput.tsx:150
+#: src/components/barcodes/BarcodeInput.tsx:161
 msgid "No barcode data"
 msgstr "Nessun dato del codice a barre"
 
-#: src/components/barcodes/BarcodeInput.tsx:151
+#: src/components/barcodes/BarcodeInput.tsx:162
 msgid "Scan or enter barcode data"
 msgstr "Scansiona o inserisci i dati del codice a barre"
 
@@ -878,23 +878,23 @@ msgstr "Scansiona o inserisci i dati del codice a barre"
 msgid "Enter barcode data"
 msgstr "Inserire il codice a barre"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:59
-#: src/components/buttons/ScanButton.tsx:58
+#: src/components/barcodes/BarcodeScanDialog.tsx:63
+#: src/components/buttons/ScanButton.tsx:64
 #: src/components/nav/NavigationDrawer.tsx:132
 #: src/forms/PurchaseOrderForms.tsx:582
 #: src/forms/PurchaseOrderForms.tsx:722
 msgid "Scan Barcode"
 msgstr "Scansiona codice a barre"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:132
+#: src/components/barcodes/BarcodeScanDialog.tsx:142
 msgid "No matching item found"
 msgstr "Nessun elemento corrispondente trovato"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:161
+#: src/components/barcodes/BarcodeScanDialog.tsx:171
 msgid "Barcode does not match the expected model type"
 msgstr "Il codice a barre non corrisponde al tipo di modello previsto"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:172
+#: src/components/barcodes/BarcodeScanDialog.tsx:182
 #: src/components/editors/NotesEditor.tsx:395
 #: src/components/forms/ApiForm.tsx:588
 #: src/components/wizards/ImportPartWizard.tsx:566
@@ -906,18 +906,17 @@ msgstr "Il codice a barre non corrisponde al tipo di modello previsto"
 msgid "Success"
 msgstr "Operazione completata"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:182
+#: src/components/barcodes/BarcodeScanDialog.tsx:192
 msgid "Failed to handle barcode"
 msgstr "Gestione del codice a barre non riuscita"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:198
+#: src/components/barcodes/BarcodeScanDialog.tsx:208
 #: src/pages/Index/Scan.tsx:135
-#: src/pages/stock/QuickCount.tsx:179
-#: src/pages/stock/QuickCount.tsx:227
+#: src/pages/stock/QuickCount.tsx:145
 msgid "Failed to scan barcode"
 msgstr "Scansione del codice a barre non riuscita"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:220
+#: src/components/barcodes/BarcodeScanDialog.tsx:242
 msgid "Keep dialog open for multiple scans"
 msgstr ""
 
@@ -1079,7 +1078,7 @@ msgstr "Verrai reindirizzato al provider per ulteriori azioni."
 #~ msgid "Open Barcode Scanner"
 #~ msgstr "Open Barcode Scanner"
 
-#: src/components/buttons/ScanButton.tsx:48
+#: src/components/buttons/ScanButton.tsx:54
 msgid "Open barcode scanner"
 msgstr ""
 
@@ -1514,8 +1513,8 @@ msgstr ""
 #: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:40
 #: src/components/nav/NavigationDrawer.tsx:122
 #: src/defaults/actions.tsx:184
-#: src/pages/stock/QuickCount.tsx:351
-#: src/pages/stock/QuickCount.tsx:364
+#: src/pages/stock/QuickCount.tsx:286
+#: src/pages/stock/QuickCount.tsx:299
 msgid "Quick Count"
 msgstr ""
 
@@ -2928,7 +2927,7 @@ msgstr "Cambiare"
 
 #: src/components/items/RoleTable.tsx:149
 #: src/forms/StockForms.tsx:1685
-#: src/pages/stock/QuickCount.tsx:465
+#: src/pages/stock/QuickCount.tsx:396
 #: src/tables/stock/StockItemTestResultTable.tsx:372
 msgid "Add"
 msgstr "Aggiungi"
@@ -3899,8 +3898,7 @@ msgid "Shipment"
 msgstr "Spedizione"
 
 #: src/components/quickcount/QuickCountLocationField.tsx:64
-#: src/components/quickcount/QuickCountLocationField.tsx:93
-#: src/pages/stock/QuickCount.tsx:131
+#: src/components/quickcount/QuickCountLocationField.tsx:96
 msgid "Location not found"
 msgstr ""
 
@@ -3908,16 +3906,50 @@ msgstr ""
 msgid "Stock location"
 msgstr "Stock location"
 
-#: src/components/quickcount/QuickCountLocationField.tsx:98
+#: src/components/quickcount/QuickCountLocationField.tsx:89
+msgid "Scan location barcode"
+msgstr ""
+
+#: src/components/quickcount/QuickCountLocationField.tsx:101
 msgid "Location selected"
 msgstr ""
 
-#: src/components/quickcount/QuickCountLocationField.tsx:103
+#: src/components/quickcount/QuickCountLocationField.tsx:106
 msgid "Scan the location label (or type code and press Enter)"
 msgstr ""
 
-#: src/components/quickcount/QuickCountLocationField.tsx:109
+#: src/components/quickcount/QuickCountLocationField.tsx:112
 msgid "Set location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:44
+#: src/components/quickcount/QuickCountOrderRefField.tsx:79
+msgid "Not an order barcode"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:52
+msgid "MO/SO Number"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:57
+msgid "Full order barcode from the placard"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:62
+msgid "Scan order barcode"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:70
+#: src/components/quickcount/QuickCountOrderRefField.tsx:77
+msgid "Order number set"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:84
+msgid "Scan order barcode (FAB… / FIT…) or type manually"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:90
+msgid "Set order"
 msgstr ""
 
 #: src/components/render/Company.tsx:95
@@ -4030,7 +4062,7 @@ msgstr "Categoria"
 #: src/forms/StockForms.tsx:1931
 #: src/pages/Index/Settings/AccountSettings/AccountDetailPanel.tsx:88
 #: src/pages/core/UserDetailsPanel.tsx:136
-#: src/pages/stock/QuickCount.tsx:422
+#: src/pages/stock/QuickCount.tsx:359
 #: src/pages/stock/StockDetailsPanel.tsx:237
 #: src/tables/general/AuditLogTable.tsx:246
 msgid "Location"
@@ -4068,7 +4100,7 @@ msgstr "Numero Seriale"
 #: src/pages/part/pricing/BomPricingPanel.tsx:115
 #: src/pages/part/pricing/PriceBreakPanel.tsx:89
 #: src/pages/part/pricing/PriceBreakPanel.tsx:173
-#: src/pages/stock/QuickCount.tsx:442
+#: src/pages/stock/QuickCount.tsx:373
 #: src/pages/stock/StockDetail.tsx:667
 #: src/pages/stock/StockDetailsPanel.tsx:197
 #: src/tables/build/BuildLineTable.tsx:151
@@ -6767,7 +6799,7 @@ msgid "Add Stock"
 msgstr "Aggiungi Giacenza"
 
 #: src/forms/StockForms.tsx:2003
-#: src/pages/stock/QuickCount.tsx:301
+#: src/pages/stock/QuickCount.tsx:236
 msgid "Stock added"
 msgstr "Scorte aggiunte"
 
@@ -6781,7 +6813,7 @@ msgid "Remove Stock"
 msgstr "Rimuovi giacenza"
 
 #: src/forms/StockForms.tsx:2018
-#: src/pages/stock/QuickCount.tsx:312
+#: src/pages/stock/QuickCount.tsx:247
 msgid "Stock removed"
 msgstr "Scorte rimosse"
 
@@ -7649,8 +7681,7 @@ msgid "Failed to fetch instance data"
 msgstr "Recupero dati istanza non riuscito"
 
 #: src/pages/Index/Scan.tsx:136
-#: src/pages/stock/QuickCount.tsx:178
-#: src/pages/stock/QuickCount.tsx:226
+#: src/pages/stock/QuickCount.tsx:144
 msgid "Scan Error"
 msgstr "Errore Di Scansione"
 
@@ -11191,88 +11222,80 @@ msgid "Location Type Actions"
 msgstr ""
 
 #: src/pages/stock/QuickCount.tsx:153
-msgid "No match found for barcode"
-msgstr ""
+#~ msgid "No match found for barcode"
+#~ msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:248
+#: src/pages/stock/QuickCount.tsx:183
 msgid "Scan a part first"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:249
+#: src/pages/stock/QuickCount.tsx:184
 msgid "Scan or select a stock location"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:250
+#: src/pages/stock/QuickCount.tsx:185
 msgid "Enter or scan an MO/SO number"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:251
+#: src/pages/stock/QuickCount.tsx:186
 msgid "Enter a positive quantity"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:261
+#: src/pages/stock/QuickCount.tsx:196
 msgid "Incomplete"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:270
-#: src/pages/stock/QuickCount.tsx:279
-#: src/pages/stock/QuickCount.tsx:352
+#: src/pages/stock/QuickCount.tsx:205
+#: src/pages/stock/QuickCount.tsx:214
+#: src/pages/stock/QuickCount.tsx:287
 msgid "Permission denied"
 msgstr "Permission denied"
 
-#: src/pages/stock/QuickCount.tsx:271
+#: src/pages/stock/QuickCount.tsx:206
 msgid "You do not have permission to add stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:280
+#: src/pages/stock/QuickCount.tsx:215
 msgid "You do not have permission to remove stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:304
+#: src/pages/stock/QuickCount.tsx:239
 msgid "Quantity added to matching stock at this location"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:305
+#: src/pages/stock/QuickCount.tsx:240
 msgid "New stock item created"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:313
+#: src/pages/stock/QuickCount.tsx:248
 msgid "Quantity removed from matching stock at this location"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:322
+#: src/pages/stock/QuickCount.tsx:257
 msgid "No matching stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:323
+#: src/pages/stock/QuickCount.tsx:258
 msgid "No stock item at this location for this part and MO/SO"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:329
+#: src/pages/stock/QuickCount.tsx:264
 msgid "Stock update failed"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:353
+#: src/pages/stock/QuickCount.tsx:288
 msgid "Quick Count needs view access to parts, stock locations, and stock items."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:367
+#: src/pages/stock/QuickCount.tsx:302
 msgid "Scan parts and placards to count stock on the shop floor. Location is remembered between parts."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:410
+#: src/pages/stock/QuickCount.tsx:347
 msgid "View part"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:429
-msgid "MO/SO Number"
-msgstr ""
-
-#: src/pages/stock/QuickCount.tsx:430
-msgid "Full order barcode from the placard"
-msgstr ""
-
-#: src/pages/stock/QuickCount.tsx:474
+#: src/pages/stock/QuickCount.tsx:405
 msgid "Subtract"
 msgstr ""
 

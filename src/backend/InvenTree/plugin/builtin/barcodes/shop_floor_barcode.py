@@ -30,7 +30,9 @@ def normalize_barcode(barcode_data: str) -> str:
     if not isinstance(barcode_data, str):
         return ''
 
-    return barcode_data.strip()
+    data = barcode_data.strip()
+    # Code 39 start/stop characters from some scanners
+    return data.strip('*')
 
 
 def match_part_by_ipn(barcode_data: str) -> Part | None:
@@ -99,7 +101,7 @@ def resolve_stock_location_by_name(
 
 def matches_order_ref(barcode_data: str, regex: str) -> bool:
     """Return True if trimmed barcode data matches the order reference pattern."""
-    data = normalize_barcode(barcode_data)
+    data = normalize_barcode(barcode_data).upper()
 
     if not data:
         return False
@@ -163,8 +165,9 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
         )
 
         if matches_order_ref(data, order_regex):
+            order_ref = normalize_barcode(data).upper()
             return {
-                'order_ref': data,
+                'order_ref': order_ref,
                 'match_type': 'order_ref',
                 'success': _('Recognized order reference barcode'),
             }

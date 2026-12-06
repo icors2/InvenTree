@@ -86,6 +86,9 @@ export function QuickCountLocationField({
         </Box>
         <ScanButton
           modelType={ModelType.stocklocation}
+          title={t`Scan location barcode`}
+          placardScanMode
+          collectWindowMs={1250}
           callback={async (_barcode, data) => {
             const pk = data?.stocklocation?.pk;
             if (!pk) {

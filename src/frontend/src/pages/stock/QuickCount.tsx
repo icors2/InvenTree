@@ -8,7 +8,6 @@ import {
   NumberInput,
   Stack,
   Text,
-  TextInput,
   Title
 } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
@@ -18,9 +17,9 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { StylishText } from '@lib/components/StylishText';
 import { getDetailUrl } from '@lib/functions/Navigation';
 import {
-  classifyShopFloorScan,
-  normalizeBarcode,
-  preferLongerOrderRef
+  extractOrderRefFromScan,
+  preferLongerOrderRef,
+  sanitizeScannedBarcode
 } from '@lib/functions/shopFloorBarcode';
 import { ModelType, UserRoles } from '@lib/index';
 import { hideNotification, showNotification } from '@mantine/notifications';
@@ -29,14 +28,21 @@ import { BarcodeInput } from '../../components/barcodes/BarcodeInput';
 import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
+import { QuickCountOrderRefField } from '../../components/quickcount/QuickCountOrderRefField';
 import { showApiErrorMessage } from '../../functions/notifications';
-import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
+import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
 import {
   type QuickCountPart,
   quickCountAddStock,
   quickCountSubtractStock
 } from '../../hooks/UseQuickCountStock';
+import { useScanBurstBuffer } from '../../hooks/useScanBurstBuffer';
 import { useUserState } from '../../states/UserState';
+
+/** Camera batch window for multi-barcode placards (ms). */
+const PLACARD_CAMERA_COLLECT_MS = 1250;
+/** Keyboard wedge gap between back-to-back scans (ms). */
+const WEDGE_BURST_IDLE_MS = 500;
 
 export default function QuickCount() {
   const user = useUserState();
@@ -80,156 +86,86 @@ export default function QuickCount() {
   const orderRefInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
 
-  const focusOrderRef = useCallback(() => {
-    window.setTimeout(() => orderRefInputRef.current?.focus(), 50);
-  }, []);
-
   const focusQuantity = useCallback(() => {
     window.setTimeout(() => quantityInputRef.current?.focus(), 50);
   }, []);
 
-  const applyOrderRef = useCallback(
-    (value: string) => {
-      setOrderRef((current) => preferLongerOrderRef(current, value));
-      focusOrderRef();
-    },
-    [focusOrderRef]
-  );
-
-  const applyPartFromApi = useCallback(
-    (partPayload: QuickCountPart) => {
-      setPart({
-        pk: partPayload.pk,
-        name: partPayload.name,
-        IPN: partPayload.IPN,
-        thumbnail: partPayload.thumbnail
-      });
-      setScanError(undefined);
-      if (locationPk) {
-        focusOrderRef();
-      }
-    },
-    [focusOrderRef, locationPk]
-  );
+  const applyPartFromApi = useCallback((partPayload: QuickCountPart) => {
+    setPart({
+      pk: partPayload.pk,
+      name: partPayload.name,
+      IPN: partPayload.IPN,
+      thumbnail: partPayload.thumbnail
+    });
+    setScanError(undefined);
+  }, []);
 
   const applyLocationPk = useCallback(
     (pk: number) => {
       setLocationPk(pk);
       setLocationFieldKey((key) => key + 1);
       setLocationScanError(undefined);
-      focusOrderRef();
+      window.setTimeout(() => orderRefInputRef.current?.focus(), 50);
     },
-    [focusOrderRef, setLocationPk]
+    [setLocationPk]
   );
 
-  const processBarcodeApi = useCallback(
-    async (barcode: string) => {
-      const data = await postQuickCountBarcode(barcode);
-
-      if (data.error) {
-        setScanError(data.error);
-        return;
-      }
-
-      if (data.order_ref) {
-        applyOrderRef(data.order_ref);
-        return;
-      }
-
-      if (data.part?.pk) {
-        applyPartFromApi(data.part);
-        return;
-      }
-
-      if (data.stocklocation?.pk) {
-        applyLocationPk(data.stocklocation.pk);
-        return;
-      }
-
-      setScanError(t`No match found for barcode`);
+  const applyOrderRef = useCallback(
+    (value: string) => {
+      const normalized =
+        extractOrderRefFromScan(value) ??
+        preferLongerOrderRef(undefined, value);
+      setOrderRef((current) => preferLongerOrderRef(current, normalized));
+      focusQuantity();
     },
-    [applyLocationPk, applyOrderRef, applyPartFromApi, part]
+    [focusQuantity]
   );
+
+  const { routeBarcodes } = useQuickCountScanRouter({
+    setOrderRef,
+    applyPartFromApi,
+    applyLocationPk,
+    setScanError,
+    focusQuantity
+  });
+
+  const runRouteBatch = useCallback(
+    async (rawBarcodes: string[]) => {
+      setScanning(true);
+      setScanError(undefined);
+      try {
+        await routeBarcodes(rawBarcodes);
+      } catch (error) {
+        showApiErrorMessage({
+          error,
+          title: t`Scan Error`,
+          message: t`Failed to scan barcode`
+        });
+      } finally {
+        setScanning(false);
+      }
+    },
+    [routeBarcodes]
+  );
+
+  const queueWedgeScan = useScanBurstBuffer(runRouteBatch, WEDGE_BURST_IDLE_MS);
 
   const handleBarcode = useCallback(
-    async (raw: string) => {
-      const barcode = normalizeBarcode(raw);
+    (raw: string) => {
+      const barcode = sanitizeScannedBarcode(raw);
       if (!barcode) {
         return;
       }
-
-      setScanning(true);
-      setScanError(undefined);
-
-      try {
-        if (classifyShopFloorScan(barcode) === 'order_ref') {
-          applyOrderRef(barcode);
-          return;
-        }
-
-        await processBarcodeApi(barcode);
-      } catch (error) {
-        showApiErrorMessage({
-          error,
-          title: t`Scan Error`,
-          message: t`Failed to scan barcode`
-        });
-      } finally {
-        setScanning(false);
-      }
+      queueWedgeScan(barcode);
     },
-    [applyOrderRef, processBarcodeApi]
+    [queueWedgeScan]
   );
 
   const handleMultiBarcode = useCallback(
-    async (barcodes: string[]) => {
-      const orderCandidates: string[] = [];
-      const apiCandidates: string[] = [];
-
-      for (const raw of barcodes) {
-        const barcode = normalizeBarcode(raw);
-        if (!barcode) continue;
-        if (classifyShopFloorScan(barcode) === 'order_ref') {
-          orderCandidates.push(barcode);
-        } else {
-          apiCandidates.push(barcode);
-        }
-      }
-
-      let nextOrder = orderRef;
-      for (const candidate of orderCandidates) {
-        nextOrder = preferLongerOrderRef(nextOrder, candidate);
-      }
-      if (nextOrder !== orderRef) {
-        setOrderRef(nextOrder);
-      }
-
-      setScanning(true);
-      setScanError(undefined);
-
-      try {
-        for (const barcode of apiCandidates) {
-          const data = await postQuickCountBarcode(barcode);
-          if (data.part?.pk) {
-            applyPartFromApi(data.part);
-          } else if (data.stocklocation?.pk) {
-            applyLocationPk(data.stocklocation.pk);
-          }
-        }
-      } catch (error) {
-        showApiErrorMessage({
-          error,
-          title: t`Scan Error`,
-          message: t`Failed to scan barcode`
-        });
-      } finally {
-        setScanning(false);
-        if (nextOrder) {
-          focusQuantity();
-        }
-      }
+    (barcodes: string[]) => {
+      void runRouteBatch(barcodes);
     },
-    [applyLocationPk, applyPartFromApi, focusQuantity, orderRef]
+    [runRouteBatch]
   );
 
   const resetForNextPart = useCallback(() => {
@@ -377,6 +313,8 @@ export default function QuickCount() {
               resetKey={scanResetKey}
               label={t`Barcode`}
               actionText={t`Scan`}
+              collectWindowMs={PLACARD_CAMERA_COLLECT_MS}
+              placardScanMode
             />
           </Stack>
         </Card>
@@ -420,17 +358,11 @@ export default function QuickCount() {
                 </Alert>
               )}
 
-              <TextInput
-                ref={orderRefInputRef}
-                label={t`MO/SO Number`}
-                description={t`Full order barcode from the placard`}
-                value={orderRef}
-                onChange={(event) => setOrderRef(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    focusQuantity();
-                  }
-                }}
+              <QuickCountOrderRefField
+                orderRef={orderRef}
+                onOrderRefChange={setOrderRef}
+                onOrderResolved={applyOrderRef}
+                orderInputRef={orderRefInputRef}
               />
 
               <NumberInput
