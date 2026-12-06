@@ -30,12 +30,11 @@ import { showApiErrorMessage } from '../../functions/notifications';
 import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
 import {
-  QuickCountNoMatchingStockError,
   type QuickCountPart,
-  formatStockCandidatesMessage,
   quickCountAddStock,
   quickCountSubtractStock
 } from '../../hooks/UseQuickCountStock';
+import { QuickCountInsufficientStockError } from '../../hooks/quickCountSubtractPlan';
 import {
   readQuickCountSession,
   sessionSnapshotHasWorkbenchData,
@@ -315,7 +314,16 @@ function QuickCountWorkbench() {
         if (mode === 'add') {
           await quickCountAddStock(payload);
         } else {
-          await quickCountSubtractStock(payload);
+          const outcome = await quickCountSubtractStock(payload);
+          if (outcome.orderFallback && committedOrderRef) {
+            showNotification({
+              id: 'quick-count-mo-fallback',
+              color: 'orange',
+              title: t`MO/SO fallback`,
+              message: t`No (or not enough) stock for that MO/SO; quantity was taken from other items at this location (Kanban / mixed bin).`,
+              autoClose: 6000
+            });
+          }
         }
 
         showNotification({
@@ -328,11 +336,11 @@ function QuickCountWorkbench() {
 
         prepareForNextPlacard();
       } catch (error: any) {
-        if (error instanceof QuickCountNoMatchingStockError) {
+        if (error instanceof QuickCountInsufficientStockError) {
           showNotification({
             color: 'red',
-            title: t`No matching stock`,
-            message: formatStockCandidatesMessage(error.candidates)
+            title: t`Not enough stock`,
+            message: t`Requested ${error.requested}, but only ${error.available} available at this location for this part.`
           });
         } else if (error?.message === 'no_matching_stock') {
           showNotification({

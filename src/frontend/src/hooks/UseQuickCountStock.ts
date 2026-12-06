@@ -1,6 +1,15 @@
 import { ApiEndpoints, apiUrl } from '@lib/index';
 import { api } from '../App';
 
+import {
+  QuickCountInsufficientStockError,
+  type QuickCountSubtractLine,
+  normalizeQuickCountOrderRef,
+  planQuickCountSubtract
+} from './quickCountSubtractPlan';
+
+export { normalizeQuickCountOrderRef };
+
 export type QuickCountPart = {
   pk: number;
   name: string;
@@ -12,21 +21,10 @@ export type QuickCountStockCandidate = {
   pk: number;
   quantity: number;
   orderRef: string | null;
+  creationDate: string;
 };
 
-export class QuickCountNoMatchingStockError extends Error {
-  readonly candidates: QuickCountStockCandidate[];
-
-  constructor(candidates: QuickCountStockCandidate[]) {
-    super('no_matching_stock');
-    this.name = 'QuickCountNoMatchingStockError';
-    this.candidates = candidates;
-  }
-}
-
-export function normalizeQuickCountOrderRef(ref: string): string {
-  return ref.trim().toUpperCase();
-}
+export { QuickCountInsufficientStockError };
 
 async function readOrderRef(stockPk: number): Promise<string | undefined> {
   const metaUrl = `${apiUrl(ApiEndpoints.stock_item_list, stockPk)}metadata/`;
@@ -98,10 +96,15 @@ async function listEligibleStockItems(
 
   for (const row of eligible) {
     const metaOrder = await readOrderRef(row.pk);
+    const creationDate =
+      typeof row.creation_date === 'string'
+        ? row.creation_date
+        : new Date(0).toISOString();
     candidates.push({
       pk: row.pk,
       quantity: Number(row.quantity) || 0,
-      orderRef: metaOrder?.trim() ? metaOrder.trim() : null
+      orderRef: metaOrder?.trim() ? metaOrder.trim() : null,
+      creationDate
     });
   }
 
@@ -115,9 +118,8 @@ export async function findQuickCountStockItem(options: {
   partPk: number;
   locationPk: number;
   orderRef: string;
-  forSubtract?: boolean;
 }): Promise<number | null> {
-  const { partPk, locationPk, orderRef, forSubtract = false } = options;
+  const { partPk, locationPk, orderRef } = options;
   const normalized = normalizeQuickCountOrderRef(orderRef);
   const candidates = await listEligibleStockItems(partPk, locationPk);
 
@@ -127,13 +129,11 @@ export async function findQuickCountStockItem(options: {
       normalizeQuickCountOrderRef(row.orderRef) === normalized &&
       normalized
   );
-  if (exactMatches.length === 1) {
-    return exactMatches[0].pk;
-  }
-  if (exactMatches.length > 1) {
-    if (forSubtract) {
-      throw new QuickCountNoMatchingStockError(candidates);
-    }
+  if (exactMatches.length >= 1) {
+    exactMatches.sort(
+      (a, b) =>
+        Date.parse(a.creationDate) - Date.parse(b.creationDate) || a.pk - b.pk
+    );
     return exactMatches[0].pk;
   }
 
@@ -145,10 +145,6 @@ export async function findQuickCountStockItem(options: {
 
   if (!normalized && emptyOrder.length === 1) {
     return emptyOrder[0].pk;
-  }
-
-  if (forSubtract && normalized) {
-    throw new QuickCountNoMatchingStockError(candidates);
   }
 
   return null;
@@ -198,40 +194,41 @@ export async function quickCountAddStock(options: {
   return 'created';
 }
 
+export type QuickCountSubtractOutcome = {
+  orderFallback: boolean;
+};
+
 export async function quickCountSubtractStock(options: {
   partPk: number;
   locationPk: number;
   orderRef: string;
   quantity: number;
   note?: string;
-}): Promise<void> {
-  const pk = await findQuickCountStockItem({ ...options, forSubtract: true });
-  if (!pk) {
-    const candidates = await listEligibleStockItems(
-      options.partPk,
-      options.locationPk
-    );
-    throw new QuickCountNoMatchingStockError(candidates);
+}): Promise<QuickCountSubtractOutcome> {
+  const candidates = await listEligibleStockItems(
+    options.partPk,
+    options.locationPk
+  );
+
+  const lines: QuickCountSubtractLine[] = candidates.map((row) => ({
+    pk: row.pk,
+    quantity: row.quantity,
+    orderRef: row.orderRef,
+    creationDate: row.creationDate
+  }));
+
+  const plan = planQuickCountSubtract(
+    lines,
+    options.quantity,
+    options.orderRef
+  );
+
+  for (const allocation of plan.allocations) {
+    await api.post(apiUrl(ApiEndpoints.stock_remove), {
+      items: [{ pk: allocation.pk, quantity: allocation.quantity }],
+      notes: options.note ?? ''
+    });
   }
 
-  await api.post(apiUrl(ApiEndpoints.stock_remove), {
-    items: [{ pk, quantity: options.quantity }],
-    notes: options.note ?? ''
-  });
-}
-
-export function formatStockCandidatesMessage(
-  candidates: QuickCountStockCandidate[]
-): string {
-  if (candidates.length === 0) {
-    return 'No stock at this location for this part.';
-  }
-  return candidates
-    .map((row) => {
-      const order = row.orderRef
-        ? normalizeQuickCountOrderRef(row.orderRef)
-        : '(no MO/SO)';
-      return `#${row.pk}: qty ${row.quantity}, ${order}`;
-    })
-    .join('; ');
+  return { orderFallback: plan.orderFallback };
 }
