@@ -176,6 +176,17 @@ export function getActions(navigate: NavigateFunction) {
         leftSection: <IconBarcode size='1.2rem' />
       });
 
+    user?.hasViewPermission(ModelType.part) &&
+      user?.hasViewPermission(ModelType.stockitem) &&
+      user?.hasViewPermission(ModelType.stocklocation) &&
+      _actions.push({
+        id: 'quick-count',
+        label: t`Quick Count`,
+        description: t`Shop floor scanner for cycle counts`,
+        onClick: () => navigate('/stock/quick-count'),
+        leftSection: <IconBarcode size='1.2rem' />
+      });
+
     user?.hasViewVisible(UserRoles.build) &&
       _actions.push({
         id: 'builds',

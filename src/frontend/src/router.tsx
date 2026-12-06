@@ -63,6 +63,10 @@ export const StockDetail = Loadable(
   lazy(() => import('./pages/stock/StockDetail'))
 );
 
+export const QuickCount = Loadable(
+  lazy(() => import('./pages/stock/QuickCount'))
+);
+
 export const BuildIndex = Loadable(
   lazy(() => import('./pages/build/BuildIndex'))
 );
@@ -191,6 +195,7 @@ export const routes = (
       </Route>
       <Route path='stock/'>
         <Route index element={<Navigate to='location/index/' />} />
+        <Route path='quick-count/' element={<QuickCount />} />
         <Route path='location/:id?/*' element={<LocationDetail />} />
         <Route path='location-type/:id/*' element={<LocationTypeDetail />} />
         <Route path='item/:id/*' element={<StockDetail />} />
