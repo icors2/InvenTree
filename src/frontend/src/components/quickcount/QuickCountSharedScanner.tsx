@@ -107,19 +107,31 @@ export function QuickCountSharedScanner({
   const filePromiseRef = useRef<((blob: Blob | null) => void) | null>(null);
   const filePickerTimerRef = useRef<number | null>(null);
   const snapUploadRef = useRef<Blob | null>(null);
+  const snapStateRef = useRef<SnapState | null>(null);
   const [snapping, setSnapping] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [snap, setSnap] = useState<SnapState | null>(null);
   const showNativeCameraOption = isAppleMobileDevice();
 
+  useEffect(() => {
+    snapStateRef.current = snap;
+  }, [snap]);
+
   const releaseSnapAssets = useCallback(() => {
-    if (snap?.url) {
-      URL.revokeObjectURL(snap.url);
+    const current = snapStateRef.current;
+    if (current?.url) {
+      URL.revokeObjectURL(current.url);
     }
     snapUploadRef.current = null;
+    snapStateRef.current = null;
     setSnap(null);
     logSnapDebug('snap_assets_released');
-  }, [snap?.url]);
+  }, []);
+
+  const returnToLivePreview = useCallback(() => {
+    releaseSnapAssets();
+    void cameraRef.current?.resumeLivePreview();
+  }, [releaseSnapAssets]);
 
   useEffect(() => {
     if (placardClearKey > 0) {
@@ -131,7 +143,9 @@ export function QuickCountSharedScanner({
   useEffect(() => {
     if (scanTarget !== 'placard') {
       releaseSnapAssets();
+      return;
     }
+    void cameraRef.current?.resumeLivePreview();
   }, [scanTarget, releaseSnapAssets]);
 
   const expectForTarget = (
@@ -439,13 +453,13 @@ export function QuickCountSharedScanner({
               focusHint={expectForTarget(scanTarget)}
               onRetryCrop={(crop) => void retryCrop(crop)}
               onDismiss={() => {
-                releaseSnapAssets();
+                returnToLivePreview();
                 clearTargetScan();
               }}
               onRetakePlacard={() => {
                 onPlacardRetakeRequested?.();
-                releaseSnapAssets();
-                void performInPageSnap();
+                returnToLivePreview();
+                logSnapDebug('placard_retake_live_preview');
               }}
               onBarcodeTap={(hit) => void tapBarcode(hit)}
             />

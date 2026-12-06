@@ -18,10 +18,7 @@ export function preferPreviewCanvasSnap(): boolean {
   return isAppleMobileDevice();
 }
 
+/** Always false for placard snap — {@link ImageCapture} often returns a stale buffer on Android Chrome. */
 export function canTryImageCaptureOnLiveTrack(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    'ImageCapture' in window &&
-    !preferPreviewCanvasSnap()
-  );
+  return false;
 }

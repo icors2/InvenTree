@@ -8,19 +8,24 @@ import {
   useState
 } from 'react';
 
-import {
-  canTryImageCaptureOnLiveTrack,
-  preferPreviewCanvasSnap
-} from './quickCountCaptureEnv';
+import { preferPreviewCanvasSnap } from './quickCountCaptureEnv';
 import { type SnapCapturePath, logSnapDebug } from './quickCountSnapDebug';
+import {
+  captureVideoFrameJpeg,
+  isVideoPresentable,
+  waitForNextPresentedFrame
+} from './quickCountVideoFrame';
 
 const PREVIEW_WIDTH = 1280;
 const PREVIEW_HEIGHT = 720;
+
+const SNAP_JPEG_QUALITY = 0.92;
 
 export type QuickCountCameraHandle = {
   takeSnapBlob: () => Promise<Blob | null>;
   stopPreview: () => void;
   startPreview: () => Promise<boolean>;
+  resumeLivePreview: () => Promise<boolean>;
   ensurePreviewReady: (timeoutMs?: number) => Promise<boolean>;
   isPreviewReady: () => boolean;
   hasLiveTrack: () => boolean;
@@ -34,7 +39,7 @@ type QuickCountCameraPreviewProps = {
   onPreviewReadyChange?: (ready: boolean) => void;
 };
 
-function waitForVideoFrame(
+function waitForVideoDimensions(
   video: HTMLVideoElement,
   timeoutMs = 5000
 ): Promise<boolean> {
@@ -45,9 +50,10 @@ function waitForVideoFrame(
     const timer = window.setTimeout(() => resolve(false), timeoutMs);
     const done = () => {
       window.clearTimeout(timer);
-      resolve(video.videoWidth > 0);
+      resolve(video.videoWidth > 0 && video.readyState >= 2);
     };
     video.addEventListener('loadeddata', done, { once: true });
+    video.addEventListener('playing', done, { once: true });
   });
 }
 
@@ -59,65 +65,20 @@ function liveTrack(stream: MediaStream | null): MediaStreamTrack | undefined {
   return stream?.getVideoTracks().find((track) => track.readyState === 'live');
 }
 
-async function blobFromVideoElement(
+async function bindStreamToVideo(
   video: HTMLVideoElement,
-  path: SnapCapturePath
-): Promise<Blob | null> {
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  if (!width || !height) {
-    return null;
+  stream: MediaStream
+): Promise<boolean> {
+  if (video.srcObject !== stream) {
+    video.srcObject = stream;
   }
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    return null;
-  }
-  ctx.drawImage(video, 0, 0, width, height);
-  return new Promise((resolve) => {
-    canvas.toBlob(
-      (blob) => {
-        logSnapDebug('canvas_capture', {
-          path,
-          width,
-          height,
-          bytes: blob?.size ?? 0
-        });
-        resolve(blob);
-      },
-      'image/jpeg',
-      0.9
-    );
-  });
-}
-
-async function snapTrackWithImageCapture(
-  track: MediaStreamTrack,
-  path: SnapCapturePath
-): Promise<Blob | null> {
   try {
-    const ImageCaptureCtor = (
-      window as unknown as {
-        ImageCapture: new (
-          t: MediaStreamTrack
-        ) => {
-          takePhoto: () => Promise<Blob>;
-        };
-      }
-    ).ImageCapture;
-    const capture = new ImageCaptureCtor(track);
-    const blob = await capture.takePhoto();
-    logSnapDebug('image_capture', { path, bytes: blob.size });
-    return blob;
-  } catch (error) {
-    logSnapDebug('image_capture_failed', {
-      path,
-      error: String(error)
-    });
-    return null;
+    await video.play();
+  } catch {
+    logSnapDebug('video_play_failed');
+    return false;
   }
+  return waitForVideoDimensions(video, 8000);
 }
 
 export const QuickCountCameraPreview = forwardRef<
@@ -162,15 +123,11 @@ export const QuickCountCameraPreview = forwardRef<
       return false;
     }
     const existing = liveTrack(streamRef.current);
-    if (existing) {
-      if (videoRef.current.srcObject !== streamRef.current) {
-        videoRef.current.srcObject = streamRef.current;
-        await videoRef.current.play().catch(() => undefined);
-      }
-      const ready = await waitForVideoFrame(videoRef.current, 8000);
+    if (existing && streamRef.current) {
+      const ok = await bindStreamToVideo(videoRef.current, streamRef.current);
       onAvailabilityChange?.(true);
-      setReady(ready);
-      return ready;
+      setReady(ok);
+      return ok;
     }
     stopPreview();
     try {
@@ -183,20 +140,18 @@ export const QuickCountCameraPreview = forwardRef<
         audio: false
       });
       streamRef.current = stream;
-      videoRef.current.srcObject = stream;
-      await videoRef.current.play();
-      const ready = await waitForVideoFrame(videoRef.current);
+      const ok = await bindStreamToVideo(videoRef.current, stream);
       const track = stream.getVideoTracks()[0];
       logSnapDebug('preview_started', {
-        ready,
+        ok,
         iosCanvas: preferPreviewCanvasSnap(),
         trackState: track?.readyState,
         width: videoRef.current.videoWidth,
         height: videoRef.current.videoHeight
       });
       onAvailabilityChange?.(true);
-      setReady(ready);
-      return ready;
+      setReady(ok);
+      return ok;
     } catch (error) {
       logSnapDebug('preview_failed', { error: String(error) });
       onAvailabilityChange?.(false);
@@ -205,12 +160,37 @@ export const QuickCountCameraPreview = forwardRef<
     }
   }, [onAvailabilityChange, setReady, stopPreview]);
 
+  const resumeLivePreview = useCallback(async (): Promise<boolean> => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (!video || !stream || !liveTrack(stream)) {
+      return startPreview();
+    }
+    const ok = await bindStreamToVideo(video, stream);
+    await waitForNextPresentedFrame(video, 4000);
+    onAvailabilityChange?.(true);
+    setReady(ok && isVideoPresentable(video));
+    logSnapDebug('preview_resumed', {
+      ok,
+      hidden,
+      width: video.videoWidth,
+      height: video.videoHeight
+    });
+    return ok;
+  }, [hidden, onAvailabilityChange, setReady, startPreview]);
+
   useEffect(() => {
     if (autoStart) {
       void startPreview();
     }
     return () => stopPreview();
   }, [autoStart, startPreview, stopPreview, resetKey]);
+
+  useEffect(() => {
+    if (!hidden) {
+      void resumeLivePreview();
+    }
+  }, [hidden, resumeLivePreview]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -221,22 +201,25 @@ export const QuickCountCameraPreview = forwardRef<
       if (!track || track.readyState === 'ended') {
         logSnapDebug('visibility_reacquire_preview');
         void startPreview();
+      } else {
+        void resumeLivePreview();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [startPreview]);
+  }, [resumeLivePreview, startPreview]);
 
   const ensurePreviewReady = useCallback(
     async (timeoutMs = 12_000): Promise<boolean> => {
-      if (liveTrack(streamRef.current) && previewReadyRef.current) {
+      const video = videoRef.current;
+      if (video && liveTrack(streamRef.current) && isVideoPresentable(video)) {
         return true;
       }
       const started = await startPreview();
       if (!started || !videoRef.current) {
         return false;
       }
-      return waitForVideoFrame(videoRef.current, timeoutMs);
+      return waitForVideoDimensions(videoRef.current, timeoutMs);
     },
     [startPreview]
   );
@@ -246,6 +229,7 @@ export const QuickCountCameraPreview = forwardRef<
     () => ({
       stopPreview,
       startPreview,
+      resumeLivePreview,
       ensurePreviewReady,
       hasLiveTrack: () => Boolean(liveTrack(streamRef.current)),
       isPreviewReady: () => previewReadyRef.current,
@@ -262,54 +246,56 @@ export const QuickCountCameraPreview = forwardRef<
           if (!ok) {
             return null;
           }
+        } else if (streamRef.current) {
+          await bindStreamToVideo(video, streamRef.current);
         }
 
-        const frameReady = await waitForVideoFrame(video, 3000);
-        if (!frameReady) {
-          logSnapDebug('take_snap_video_not_ready');
+        const frameOk = await waitForNextPresentedFrame(video, 5000);
+        if (!frameOk || !isVideoPresentable(video)) {
+          logSnapDebug('take_snap_video_not_ready', {
+            readyState: video.readyState,
+            paused: video.paused,
+            width: video.videoWidth,
+            height: video.videoHeight
+          });
           return null;
         }
 
-        const track = liveTrack(streamRef.current);
-        if (canTryImageCaptureOnLiveTrack() && track) {
-          const icBlob = await snapTrackWithImageCapture(
-            track,
-            'preview_image_capture'
-          );
-          if (icBlob) {
-            logSnapDebug('take_snap_ok', {
-              path: 'preview_image_capture',
-              bytes: icBlob.size
-            });
-            return icBlob;
-          }
-        }
-
-        const canvasBlob = await blobFromVideoElement(video, 'preview_canvas');
+        const path: SnapCapturePath = 'preview_canvas';
+        const canvasBlob = await captureVideoFrameJpeg(
+          video,
+          SNAP_JPEG_QUALITY
+        );
         if (canvasBlob) {
           logSnapDebug('take_snap_ok', {
-            path: 'preview_canvas',
-            bytes: canvasBlob.size
+            path,
+            bytes: canvasBlob.size,
+            width: video.videoWidth,
+            height: video.videoHeight,
+            currentTime: video.currentTime
           });
         } else {
-          logSnapDebug('take_snap_failed', { path: 'preview_canvas' });
+          logSnapDebug('take_snap_failed', { path });
         }
         return canvasBlob;
       }
     }),
-    [ensurePreviewReady, stopPreview]
+    [ensurePreviewReady, resumeLivePreview, startPreview, stopPreview]
   );
 
   return (
     <Box
       style={{
-        position: 'relative',
-        width: '100%',
-        aspectRatio: '16 / 9',
+        position: hidden ? 'absolute' : 'relative',
+        left: hidden ? -10_000 : undefined,
+        width: hidden ? 1 : '100%',
+        height: hidden ? 1 : undefined,
+        aspectRatio: hidden ? undefined : '16 / 9',
         background: 'var(--mantine-color-dark-6)',
-        borderRadius: 'var(--mantine-radius-sm)',
+        borderRadius: hidden ? 0 : 'var(--mantine-radius-sm)',
         overflow: 'hidden',
-        display: hidden ? 'none' : 'block'
+        visibility: hidden ? 'hidden' : 'visible',
+        pointerEvents: hidden ? 'none' : 'auto'
       }}
     >
       <video
@@ -320,8 +306,9 @@ export const QuickCountCameraPreview = forwardRef<
         style={{
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
-          opacity: previewReady ? 1 : 0.35
+          objectFit: 'contain',
+          opacity: previewReady ? 1 : 0.35,
+          background: 'var(--mantine-color-dark-8)'
         }}
       />
     </Box>
