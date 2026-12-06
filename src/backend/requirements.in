@@ -47,6 +47,7 @@ pip-licenses                            # License information for installed pack
 ppf.datamatrix                          # Data Matrix barcode generator
 pypdf                                   # PDF manipulation tools
 pytesseract                             # Local placard OCR (needs system tesseract-ocr)
+zxing-cpp                               # Placard still barcode decode (multi-code 1D/2D)
 python-barcode[images]                  # Barcode generator
 python-dotenv                           # Environment variable management
 pyyaml                                  # YAML parsing

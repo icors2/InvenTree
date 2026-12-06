@@ -11,9 +11,11 @@ from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part
 from plugin import registry
 from plugin.builtin.barcodes.placard_ocr import extract_qty_from_ocr_text
+from plugin.builtin.barcodes.placard_read import read_placard_still
 from plugin.builtin.barcodes.shop_floor_barcode import (
     DEFAULT_ORDER_REF_REGEX,
     ShopFloorBarcodePlacardOcrView,
+    ShopFloorBarcodeReadPlacardView,
     match_part_by_ipn,
     matches_order_ref,
     resolve_stock_location_by_name,
@@ -223,3 +225,94 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('qty', json.loads(response.content))
+
+
+def _synthetic_code128_jpeg(text: str) -> bytes:
+    """Build a minimal JPEG with a single Code128 barcode (test data only)."""
+    from io import BytesIO
+
+    import barcode
+    from barcode.writer import ImageWriter
+    from PIL import Image
+
+    buf = BytesIO()
+    barcode.get_barcode_class('code128')(text, writer=ImageWriter()).write(buf)
+    buf.seek(0)
+    image = Image.open(buf).convert('RGB')
+    out = BytesIO()
+    image.save(out, format='JPEG', quality=90)
+    return out.getvalue()
+
+
+class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
+    """Still-image placard decode via zxing-cpp (synthetic barcodes only)."""
+
+    roles = ['part.view', 'stock.view', 'stock_location.view', 'stock.change']
+
+    @classmethod
+    def setUpTestData(cls):
+        """Enable shop-floor plugin and create synthetic scan fixtures."""
+        super().setUpTestData()
+        registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
+        cls.part = Part.objects.create(
+            name='Snap test part', description='Synthetic placard', IPN='SNAP-IPN-77'
+        )
+        cls.location = StockLocation.objects.create(name='SNAP-LOC-A1')
+
+    def test_read_placard_still_decodes_part_ipn(self):
+        """zxing-cpp reads a synthetic Code128 IPN and routes to Part."""
+        try:
+            import zxingcpp  # noqa: F401
+        except ImportError:
+            self.skipTest('zxing-cpp not installed')
+
+        jpeg = _synthetic_code128_jpeg('SNAP-IPN-77')
+        payload = read_placard_still(jpeg, self.user)
+
+        self.assertIn('barcodes', payload)
+        texts = {entry['text'] for entry in payload['barcodes']}
+        self.assertIn('SNAP-IPN-77', texts)
+        self.assertEqual(payload['part']['pk'], self.part.pk)
+
+    def test_read_placard_still_order_ref(self):
+        """Synthetic order barcode matches configured regex (longest wins)."""
+        try:
+            import zxingcpp  # noqa: F401
+        except ImportError:
+            self.skipTest('zxing-cpp not installed')
+
+        jpeg = _synthetic_code128_jpeg('FAB0099001-001-0101')
+        payload = read_placard_still(jpeg, self.user)
+        self.assertEqual(payload.get('order_ref'), 'FAB0099001-001-0101')
+
+    def test_read_placard_still_location_name(self):
+        """Location name barcode resolves to stocklocation."""
+        try:
+            import zxingcpp  # noqa: F401
+        except ImportError:
+            self.skipTest('zxing-cpp not installed')
+
+        jpeg = _synthetic_code128_jpeg('SNAP-LOC-A1')
+        payload = read_placard_still(jpeg, self.user)
+        self.assertEqual(payload['stocklocation']['pk'], self.location.pk)
+
+    def test_read_placard_http_endpoint(self):
+        """POST /read-placard/ returns JSON without persisting uploads."""
+        try:
+            import zxingcpp  # noqa: F401
+        except ImportError:
+            self.skipTest('zxing-cpp not installed')
+
+        factory = RequestFactory()
+        jpeg = _synthetic_code128_jpeg('SNAP-IPN-77')
+        upload = SimpleUploadedFile('snap.jpg', jpeg, content_type='image/jpeg')
+        request = factory.post(
+            '/plugin/shopfloorbarcode/read-placard/',
+            data={'image': upload, 'expect': 'part'},
+            format='multipart',
+        )
+        request.user = self.user
+        response = ShopFloorBarcodeReadPlacardView.as_view()(request)
+        self.assertEqual(response.status_code, 200)
+        payload = json.loads(response.content)
+        self.assertEqual(payload['part']['pk'], self.part.pk)

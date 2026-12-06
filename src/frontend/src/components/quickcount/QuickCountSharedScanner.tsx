@@ -4,7 +4,6 @@ import {
   Alert,
   Button,
   Card,
-  Group,
   LoadingOverlay,
   Stack,
   Text
@@ -12,25 +11,39 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { StylishText } from '@lib/components/StylishText';
-import BarcodeCameraInput, {
-  type BarcodeCameraHandle
-} from '../barcodes/BarcodeCameraInput';
+import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
+import {
+  type PlacardBarcodeHit,
+  postReadPlacard
+} from '../../hooks/UseQuickCountReadPlacard';
 import BarcodeKeyboardInput from '../barcodes/BarcodeKeyboardInput';
-import { QuickCountPlacardChecklist } from './QuickCountPlacardChecklist';
+import {
+  type QuickCountCameraHandle,
+  QuickCountCameraPreview
+} from './QuickCountCameraPreview';
+import { QuickCountPlacardSnapReview } from './QuickCountPlacardSnapReview';
 import {
   type QuickCountScanTarget,
   useQuickCountScanner
 } from './QuickCountScannerContext';
+import { preparePlacardUploadJpeg } from './quickCountPlacardImage';
 
-const PLACARD_SESSION_MS = 8000;
-const PLACARD_BARCODE_DEBOUNCE_MS = 400;
-const PLACARD_OCR_INTERVAL_MS = 700;
+const TARGET_BANNER: Record<
+  Exclude<QuickCountScanTarget, 'placard'>,
+  string
+> = {
+  location: t`Snap or scan location — camera above`,
+  order: t`Snap or scan MO/SO — camera above`,
+  qty: t`Snap placard to read quantity — camera above`
+};
 
-const TARGET_BANNER: Record<QuickCountScanTarget, string> = {
-  placard: '',
-  location: t`Scan location — use the camera above`,
-  order: t`Scan MO/SO — use the camera above`,
-  qty: t`Read quantity from placard — use the camera above`
+type SnapState = {
+  uploadBlob: Blob;
+  nativeBlob: Blob;
+  url: string;
+  width: number;
+  height: number;
+  barcodes: PlacardBarcodeHit[];
 };
 
 export function QuickCountSharedScanner({
@@ -41,10 +54,7 @@ export function QuickCountSharedScanner({
   hasLocation,
   hasOrder,
   hasQty,
-  placardCaptureActive,
-  onBarcodes,
-  onTargetBarcodes,
-  onOcrFrame,
+  onPlacardResult,
   onWedgeScan
 }: Readonly<{
   processing: boolean;
@@ -54,153 +64,176 @@ export function QuickCountSharedScanner({
   hasLocation: boolean;
   hasOrder: boolean;
   hasQty: boolean;
-  placardCaptureActive: boolean;
-  onBarcodes: (barcodes: string[]) => void;
-  onTargetBarcodes: (
-    barcodes: string[],
+  onPlacardResult: (
+    result: ReadPlacardResult,
     target: QuickCountScanTarget
-  ) => Promise<boolean>;
-  onOcrFrame: (frame: Blob) => Promise<void>;
+  ) => void;
   onWedgeScan: (barcode: string) => void;
 }>) {
-  const { scanTarget, clearTargetScan, scannerSectionRef, setCameraAvailable } =
-    useQuickCountScanner();
+  const {
+    scanTarget,
+    snapRequestId,
+    fileSnapRequestId,
+    scannerSectionRef,
+    setCameraAvailable,
+    clearTargetScan
+  } = useQuickCountScanner();
 
-  const cameraRef = useRef<BarcodeCameraHandle>(null);
-  const [sessionActive, setSessionActive] = useState(false);
-  const [sessionDone, setSessionDone] = useState(false);
-  const sessionDeadlineRef = useRef<number | null>(null);
-  const ocrTimerRef = useRef<number | null>(null);
-  const ocrInFlightRef = useRef(false);
-  const qtyOcrPendingRef = useRef(false);
+  const cameraRef = useRef<QuickCountCameraHandle>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const filePromiseRef = useRef<((blob: Blob | null) => void) | null>(null);
+  const [snapping, setSnapping] = useState(false);
+  const [snap, setSnap] = useState<SnapState | null>(null);
 
-  const placardComplete = hasPart && hasLocation && hasOrder && hasQty;
+  const discardSnap = useCallback(() => {
+    if (snap?.url) {
+      URL.revokeObjectURL(snap.url);
+    }
+    setSnap(null);
+  }, [snap?.url]);
 
-  const placardAnalysisActive =
-    placardCaptureActive && !placardComplete && !sessionDone && sessionActive;
+  useEffect(() => {
+    if (scanResetKey > 0) {
+      discardSnap();
+    }
+  }, [scanResetKey, discardSnap]);
 
-  const cameraAnalysisActive =
-    scanTarget !== 'placard' ? true : placardAnalysisActive;
+  const expectForTarget = (
+    target: QuickCountScanTarget
+  ): 'placard' | 'location' | 'order' | 'qty' => {
+    if (target === 'placard') {
+      return 'placard';
+    }
+    return target;
+  };
+
+  const runRead = useCallback(
+    async (
+      uploadBlob: Blob,
+      target: QuickCountScanTarget,
+      options?: {
+        crop?: { left: number; top: number; right: number; bottom: number };
+        cropRetry?: boolean;
+      }
+    ) => {
+      const result = await postReadPlacard(uploadBlob, {
+        expect: expectForTarget(target),
+        crop: options?.crop,
+        cropRetry: options?.cropRetry
+      });
+      onPlacardResult(result, target);
+      if (result.barcodes?.length) {
+        setSnap((prev) =>
+          prev ? { ...prev, barcodes: result.barcodes ?? prev.barcodes } : prev
+        );
+      }
+      return result;
+    },
+    [onPlacardResult]
+  );
+
+  const ingestStill = useCallback(
+    async (nativeBlob: Blob, target: QuickCountScanTarget) => {
+      setSnapping(true);
+      try {
+        const {
+          blob: uploadBlob,
+          width,
+          height
+        } = await preparePlacardUploadJpeg(nativeBlob);
+        discardSnap();
+        const url = URL.createObjectURL(uploadBlob);
+        const result = await runRead(uploadBlob, target);
+        setSnap({
+          uploadBlob,
+          nativeBlob,
+          url,
+          width,
+          height,
+          barcodes: result.barcodes ?? []
+        });
+      } finally {
+        setSnapping(false);
+      }
+    },
+    [discardSnap, runRead]
+  );
+
+  const performSnap = useCallback(async () => {
+    const target = scanTarget;
+    let blob = await cameraRef.current?.takeSnapBlob();
+    if (!blob) {
+      blob = await new Promise<Blob | null>((resolve) => {
+        filePromiseRef.current = resolve;
+        fileRef.current?.click();
+      });
+    }
+    if (blob) {
+      await ingestStill(blob, target);
+    }
+  }, [ingestStill, scanTarget]);
+
+  useEffect(() => {
+    if (snapRequestId > 0) {
+      void performSnap();
+    }
+  }, [snapRequestId, performSnap]);
+
+  useEffect(() => {
+    if (fileSnapRequestId <= 0) {
+      return;
+    }
+    void (async () => {
+      const blob = await new Promise<Blob | null>((resolve) => {
+        filePromiseRef.current = resolve;
+        fileRef.current?.click();
+      });
+      if (blob) {
+        await ingestStill(blob, scanTarget);
+      }
+    })();
+  }, [fileSnapRequestId, scanTarget, ingestStill]);
 
   const banner =
     scanTarget !== 'placard' ? TARGET_BANNER[scanTarget] : undefined;
 
-  const endSession = useCallback(() => {
-    setSessionDone(true);
-    if (sessionDeadlineRef.current !== null) {
-      window.clearTimeout(sessionDeadlineRef.current);
-      sessionDeadlineRef.current = null;
-    }
-  }, []);
-
-  const startSession = useCallback(() => {
-    setSessionActive(true);
-    setSessionDone(false);
-    if (sessionDeadlineRef.current !== null) {
-      window.clearTimeout(sessionDeadlineRef.current);
-    }
-    sessionDeadlineRef.current = window.setTimeout(() => {
-      endSession();
-    }, PLACARD_SESSION_MS);
-  }, [endSession]);
-
-  useEffect(() => {
-    if (placardComplete && sessionActive) {
-      endSession();
-    }
-  }, [placardComplete, sessionActive, endSession]);
-
-  useEffect(() => {
-    if (scanResetKey > 0) {
-      setSessionActive(false);
-      setSessionDone(false);
-      qtyOcrPendingRef.current = false;
-    }
-  }, [scanResetKey]);
-
-  useEffect(() => {
-    if (scanTarget === 'qty') {
-      qtyOcrPendingRef.current = true;
-    }
-  }, [scanTarget]);
-
-  useEffect(() => {
-    if (!cameraAnalysisActive && ocrTimerRef.current !== null) {
-      window.clearInterval(ocrTimerRef.current);
-      ocrTimerRef.current = null;
-    }
-    if (!cameraAnalysisActive || hasQty) {
+  const retryCrop = async (crop: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }) => {
+    if (!snap) {
       return;
     }
+    setSnapping(true);
+    try {
+      await runRead(snap.uploadBlob, scanTarget, { crop, cropRetry: true });
+    } finally {
+      setSnapping(false);
+    }
+  };
 
-    const tick = () => {
-      if (ocrInFlightRef.current) {
-        return;
-      }
-      void (async () => {
-        const blob = await cameraRef.current?.captureOcrFrame();
-        if (!blob) {
-          return;
-        }
-        ocrInFlightRef.current = true;
-        try {
-          await onOcrFrame(blob);
-        } finally {
-          ocrInFlightRef.current = false;
-        }
-      })();
+  const tapBarcode = async (hit: PlacardBarcodeHit) => {
+    if (!snap?.uploadBlob || !hit.bbox) {
+      return;
+    }
+    const { left, top, right, bottom } = hit.bbox;
+    const pad = 8;
+    const norm = {
+      left: Math.max(0, (left - pad) / snap.width),
+      top: Math.max(0, (top - pad) / snap.height),
+      right: Math.min(1, (right + pad) / snap.width),
+      bottom: Math.min(1, (bottom + pad) / snap.height)
     };
-
-    ocrTimerRef.current = window.setInterval(tick, PLACARD_OCR_INTERVAL_MS);
-    void tick();
-
-    return () => {
-      if (ocrTimerRef.current !== null) {
-        window.clearInterval(ocrTimerRef.current);
-        ocrTimerRef.current = null;
-      }
-    };
-  }, [cameraAnalysisActive, hasQty, onOcrFrame]);
-
-  const handleMultiScan = useCallback(
-    (barcodes: string[]) => {
-      if (!sessionActive && placardCaptureActive) {
-        startSession();
-      }
-      if (scanTarget === 'placard') {
-        onBarcodes(barcodes);
-        return;
-      }
-      void (async () => {
-        const matched = await onTargetBarcodes(barcodes, scanTarget);
-        if (matched && scanTarget !== 'qty') {
-          clearTargetScan();
-        }
-      })();
-    },
-    [
-      clearTargetScan,
-      onBarcodes,
-      onTargetBarcodes,
-      placardCaptureActive,
-      scanTarget,
-      sessionActive,
-      startSession
-    ]
-  );
+    await retryCrop(norm);
+  };
 
   return (
     <div ref={scannerSectionRef}>
       <Card withBorder p='md'>
         <Stack gap='sm'>
-          <Group justify='space-between' wrap='wrap' gap='xs'>
-            <StylishText size='lg'>{t`Scan`}</StylishText>
-            {sessionActive && !placardComplete && (
-              <Button size='compact-sm' variant='subtle' onClick={endSession}>
-                <Trans>Done scanning</Trans>
-              </Button>
-            )}
-          </Group>
+          <StylishText size='lg'>{t`Camera`}</StylishText>
 
           {banner && (
             <Alert color='blue' variant='light' p='xs'>
@@ -208,43 +241,65 @@ export function QuickCountSharedScanner({
             </Alert>
           )}
 
-          {sessionActive && (
-            <QuickCountPlacardChecklist
+          {!snap && (
+            <>
+              <QuickCountCameraPreview
+                ref={cameraRef}
+                resetKey={scanResetKey}
+                onAvailabilityChange={setCameraAvailable}
+              />
+              <Button
+                size='lg'
+                fullWidth
+                loading={snapping || processing}
+                onClick={() => void performSnap()}
+              >
+                <Trans>Snap placard</Trans>
+              </Button>
+              <Text size='xs' c='dimmed' ta='center'>
+                <Trans>
+                  Live preview only — tap Snap when the placard is in focus.
+                </Trans>
+              </Text>
+            </>
+          )}
+
+          {snap && (
+            <QuickCountPlacardSnapReview
+              imageUrl={snap.url}
+              imageWidth={snap.width}
+              imageHeight={snap.height}
+              barcodes={snap.barcodes}
               hasPart={hasPart}
               hasLocation={hasLocation}
               hasOrder={hasOrder}
               hasQty={hasQty}
+              busy={snapping || processing}
+              focusHint={expectForTarget(scanTarget)}
+              onRetryCrop={(crop) => void retryCrop(crop)}
+              onDismiss={() => {
+                discardSnap();
+                clearTargetScan();
+              }}
+              onBarcodeTap={(hit) => void tapBarcode(hit)}
             />
           )}
 
-          {placardComplete && sessionDone && (
-            <Text size='sm' c='dimmed'>
-              <Trans>
-                Placard captured — confirm fields below, then Add or Subtract.
-              </Trans>
-            </Text>
-          )}
-
-          <LoadingOverlay visible={processing} />
-          <BarcodeCameraInput
-            ref={cameraRef}
-            placardScanMode
-            continuousBarcodeAccumulation
-            collectWindowMs={PLACARD_BARCODE_DEBOUNCE_MS}
-            analysisActive={cameraAnalysisActive}
-            autoStartCamera
-            deferPlacardOcrToParent
-            sessionResetKey={scanResetKey}
-            onMultiScan={handleMultiScan}
-            onScan={(code) => handleMultiScan([code])}
-            onCameraAvailabilityChange={(available) => {
-              setCameraAvailable(available);
-              if (available && placardCaptureActive && !sessionActive) {
-                startSession();
-              }
+          <input
+            ref={fileRef}
+            type='file'
+            accept='image/jpeg,image/png,image/*'
+            capture='environment'
+            hidden
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0] ?? null;
+              filePromiseRef.current?.(file);
+              filePromiseRef.current = null;
+              event.currentTarget.value = '';
             }}
           />
 
+          <LoadingOverlay visible={snapping || processing} />
           {scanError && (
             <Alert color='red' title={t`Error`} p='xs'>
               {scanError}

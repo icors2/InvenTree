@@ -1,0 +1,219 @@
+"""Decode shop-floor placard still photos (zxing-cpp + Tesseract)."""
+
+from __future__ import annotations
+
+import io
+from typing import Any
+
+import structlog
+
+from part.models import Part
+from plugin.builtin.barcodes.placard_ocr import (
+    extract_qty_from_ocr_text,
+    ocr_placard_image_bytes,
+    preprocess_placard_image,
+)
+from plugin.builtin.barcodes.shop_floor_barcode import (
+    DEFAULT_ORDER_REF_REGEX,
+    match_part_by_ipn,
+    matches_order_ref,
+    normalize_barcode,
+    resolve_stock_location_by_name,
+)
+from stock.models import StockLocation
+from users.permissions import check_user_permission
+
+logger = structlog.get_logger('inventree')
+
+MAX_IMAGE_BYTES = 12 * 1024 * 1024
+
+
+def _bbox_from_position(position) -> dict[str, int]:
+    xs = [
+        position.top_left.x,
+        position.top_right.x,
+        position.bottom_right.x,
+        position.bottom_left.x,
+    ]
+    ys = [
+        position.top_left.y,
+        position.top_right.y,
+        position.bottom_right.y,
+        position.bottom_left.y,
+    ]
+    return {
+        'left': int(min(xs)),
+        'top': int(min(ys)),
+        'right': int(max(xs)),
+        'bottom': int(max(ys)),
+    }
+
+
+def _decode_with_zxing(image) -> list[dict[str, Any]]:
+    try:
+        import zxingcpp
+    except ImportError:
+        logger.debug('placard_read: zxing-cpp not installed')
+        return []
+
+    hits: dict[str, dict[str, Any]] = {}
+
+    def absorb(img, *, bbox_scale: float = 1.0, include_bbox: bool = True):
+        try:
+            for result in zxingcpp.read_barcodes(img):
+                text = normalize_barcode(result.text or '')
+                if not text:
+                    continue
+                key = text.upper()
+                if key in hits:
+                    continue
+                entry: dict[str, Any] = {
+                    'text': text,
+                    'format': str(result.format.name),
+                }
+                if include_bbox:
+                    bbox = _bbox_from_position(result.position)
+                    if bbox_scale not in (0.0, 1.0):
+                        inv = 1.0 / bbox_scale
+                        bbox = {k: int(v * inv) for k, v in bbox.items()}
+                    entry['bbox'] = bbox
+                hits[key] = entry
+        except Exception as exc:
+            logger.debug('placard_read: zxing pass failed', error=str(exc))
+
+    absorb(image)
+
+    texts_before = len(hits)
+    if texts_before == 0:
+        try:
+            absorb(image.rotate(90, expand=True), include_bbox=False)
+        except Exception:
+            pass
+
+    if len(hits) == texts_before and max(image.size) > 1600:
+        try:
+            from PIL import Image
+
+            scale = 1600 / max(image.size)
+            w = max(1, int(image.width * scale))
+            h = max(1, int(image.height * scale))
+            absorb(image.resize((w, h), Image.Resampling.LANCZOS), bbox_scale=scale)
+        except Exception:
+            pass
+
+    return list(hits.values())
+
+
+def _load_image(image_bytes: bytes):
+    from PIL import Image
+
+    return Image.open(io.BytesIO(image_bytes)).convert('RGB')
+
+
+def _apply_normalized_crop(image, crop: dict[str, float] | None):
+    if not crop:
+        return image
+    w, h = image.size
+    left = int(max(0, min(1, crop.get('left', 0))) * w)
+    top = int(max(0, min(1, crop.get('top', 0))) * h)
+    right = int(max(0, min(1, crop.get('right', 1))) * w)
+    bottom = int(max(0, min(1, crop.get('bottom', 1))) * h)
+    if right <= left + 8 or bottom <= top + 8:
+        return image
+    return image.crop((left, top, right, bottom))
+
+
+def _upscale_for_retry(image):
+    from PIL import Image
+
+    w, h = image.size
+    scale = 2 if max(w, h) < 900 else 1.5
+    nw = min(4000, int(w * scale))
+    nh = min(4000, int(h * scale))
+    return image.resize((nw, nh), Image.Resampling.LANCZOS)
+
+
+def _ocr_qty_bytes(image_bytes: bytes) -> tuple[int | None, str]:
+    qty, raw = ocr_placard_image_bytes(image_bytes)
+    if qty is not None:
+        return qty, raw
+    try:
+        import pytesseract
+
+        image = _load_image(image_bytes)
+        proc = preprocess_placard_image(_upscale_for_retry(image))
+        raw = pytesseract.image_to_string(proc) or ''
+        return extract_qty_from_ocr_text(raw), raw
+    except Exception:
+        return None, raw or ''
+
+
+def read_placard_still(
+    image_bytes: bytes,
+    user,
+    order_regex: str = DEFAULT_ORDER_REF_REGEX,
+    *,
+    crop: dict[str, float] | None = None,
+    expect: str | None = None,
+    crop_retry: bool = False,
+) -> dict[str, Any]:
+    """Decode a placard still image in memory; never persists the image."""
+    if not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
+        return {'barcodes': []}
+
+    image = _load_image(image_bytes)
+    image = _apply_normalized_crop(image, crop)
+
+    if crop_retry:
+        image = _upscale_for_retry(image)
+
+    buf = io.BytesIO()
+    image.save(buf, format='JPEG', quality=92)
+    working_bytes = buf.getvalue()
+
+    barcode_entries = _decode_with_zxing(image)
+    texts = [entry['text'] for entry in barcode_entries]
+
+    payload: dict[str, Any] = {'barcodes': barcode_entries}
+    order_candidates: list[str] = []
+
+    for text in texts:
+        if matches_order_ref(text, order_regex):
+            order_candidates.append(normalize_barcode(text).upper())
+
+    if order_candidates and expect in (None, 'order', 'placard'):
+        payload['order_ref'] = max(order_candidates, key=len)
+
+    if expect in (None, 'part', 'placard'):
+        for text in texts:
+            part = match_part_by_ipn(text)
+            if part and check_user_permission(user, Part, 'view'):
+                payload['part'] = part.format_matched_response(user=user)
+                break
+
+    if expect in (None, 'location', 'placard'):
+        for text in texts:
+            location, err = resolve_stock_location_by_name(text)
+            if err:
+                payload['error'] = str(err)
+                break
+            if location and check_user_permission(user, StockLocation, 'view'):
+                label = StockLocation.barcode_model_type()
+                payload[label] = location.format_matched_response(user=user)
+                break
+
+    qty, raw_text = _ocr_qty_bytes(working_bytes)
+    if raw_text:
+        payload['raw_text'] = raw_text
+    if qty is not None and expect in (None, 'qty', 'placard'):
+        payload['qty'] = qty
+
+    if expect == 'order' and 'order_ref' not in payload:
+        for text in texts:
+            part = match_part_by_ipn(text)
+            if part:
+                continue
+            if matches_order_ref(text, order_regex):
+                payload['order_ref'] = normalize_barcode(text).upper()
+
+    return payload

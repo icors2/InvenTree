@@ -11,7 +11,7 @@ import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
@@ -25,7 +25,7 @@ import {
 } from '../../components/quickcount/QuickCountScannerContext';
 import { QuickCountSharedScanner } from '../../components/quickcount/QuickCountSharedScanner';
 import { showApiErrorMessage } from '../../functions/notifications';
-import { useQuickCountPlacardOcr } from '../../hooks/UseQuickCountPlacardOcr';
+import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
 import {
   type QuickCountPart,
@@ -38,11 +38,7 @@ import { useUserState } from '../../states/UserState';
 /** Keyboard wedge gap between back-to-back scans (ms). */
 const WEDGE_BURST_IDLE_MS = 500;
 
-function QuickCountWorkbench({
-  onRegisterQtyPhotoFallback
-}: Readonly<{
-  onRegisterQtyPhotoFallback: (open: () => void) => void;
-}>) {
+function QuickCountWorkbench() {
   const user = useUserState();
   const navigate = useNavigate();
   const { clearTargetScan } = useQuickCountScanner();
@@ -66,13 +62,6 @@ function QuickCountWorkbench({
 
   const orderRefInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
-  const qtyFileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    onRegisterQtyPhotoFallback(() => {
-      qtyFileRef.current?.click();
-    });
-  }, [onRegisterQtyPhotoFallback]);
 
   const hasQty = typeof quantity === 'number' && quantity > 0;
   const hasOrder = Boolean(orderRef.trim());
@@ -91,8 +80,6 @@ function QuickCountWorkbench({
     },
     [clearTargetScan, focusQuantity]
   );
-
-  const { runOcrOnImage } = useQuickCountPlacardOcr(applyQuantityFromOcr);
 
   const applyPartFromApi = useCallback((partPayload: QuickCountPart) => {
     setPart({
@@ -125,7 +112,7 @@ function QuickCountWorkbench({
     [focusQuantity]
   );
 
-  const { routeBarcodes, routeBarcodesForTarget } = useQuickCountScanRouter({
+  const { routeBarcodes } = useQuickCountScanRouter({
     setOrderRef,
     applyPartFromApi,
     applyLocationPk,
@@ -165,22 +152,31 @@ function QuickCountWorkbench({
     [queueWedgeScan]
   );
 
-  const handleTargetBarcodes = useCallback(
-    async (rawBarcodes: string[], target: QuickCountScanTarget) => {
-      if (target === 'qty') {
-        return false;
+  const applyReadPlacardResult = useCallback(
+    (result: ReadPlacardResult, target: QuickCountScanTarget) => {
+      if (result.error) {
+        setScanError(String(result.error));
       }
-      setScanning(true);
-      try {
-        return await routeBarcodesForTarget(
-          rawBarcodes,
-          target === 'order' ? 'order' : 'location'
-        );
-      } finally {
-        setScanning(false);
+
+      const fillPart = target === 'placard';
+      const fillLocation = target === 'placard' || target === 'location';
+      const fillOrder = target === 'placard' || target === 'order';
+      const fillQty = target === 'placard' || target === 'qty';
+
+      if (fillPart && result.part) {
+        applyPartFromApi(result.part);
+      }
+      if (fillLocation && result.stocklocation?.pk) {
+        applyLocationPk(result.stocklocation.pk);
+      }
+      if (fillOrder && result.order_ref) {
+        applyOrderRef(result.order_ref);
+      }
+      if (fillQty && result.qty !== undefined && result.qty > 0) {
+        applyQuantityFromOcr(result.qty);
       }
     },
-    [routeBarcodesForTarget]
+    [applyLocationPk, applyOrderRef, applyPartFromApi, applyQuantityFromOcr]
   );
 
   const resetForNextPart = useCallback(() => {
@@ -195,10 +191,15 @@ function QuickCountWorkbench({
   const validateForm = useCallback((): string | null => {
     if (!part) return t`Scan a part first`;
     if (!locationPk) return t`Scan or select a stock location`;
-    if (!orderRef.trim()) return t`Enter or scan an MO/SO number`;
     if (!quantity || quantity <= 0) return t`Enter a positive quantity`;
     return null;
-  }, [locationPk, orderRef, part, quantity]);
+  }, [locationPk, part, quantity]);
+
+  const canCommit =
+    Boolean(part) &&
+    Boolean(locationPk) &&
+    typeof quantity === 'number' &&
+    quantity > 0;
 
   const commit = useCallback(
     async (mode: 'add' | 'subtract') => {
@@ -296,25 +297,10 @@ function QuickCountWorkbench({
     <Stack gap='md' maw={640}>
       <Text c='dimmed' size='sm'>
         <Trans>
-          Use the camera at the top for placards and field scan buttons.
-          Location is remembered between parts.
+          Snap a photo of each placard with the camera above, or use field scan
+          buttons and the wedge scanner. Location is remembered between parts.
         </Trans>
       </Text>
-
-      <input
-        ref={qtyFileRef}
-        type='file'
-        accept='image/jpeg,image/png,image/*'
-        capture='environment'
-        hidden
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          if (file) {
-            void runOcrOnImage(file);
-          }
-          event.currentTarget.value = '';
-        }}
-      />
 
       <QuickCountSharedScanner
         processing={scanning}
@@ -324,14 +310,18 @@ function QuickCountWorkbench({
         hasLocation={hasLocation}
         hasOrder={hasOrder}
         hasQty={hasQty}
-        placardCaptureActive
-        onBarcodes={(codes) => {
-          void runRouteBatch(codes);
-        }}
-        onTargetBarcodes={handleTargetBarcodes}
-        onOcrFrame={runOcrOnImage}
+        onPlacardResult={applyReadPlacardResult}
         onWedgeScan={handleWedgeScan}
       />
+
+      {canCommit && !hasOrder && (
+        <Alert color='orange' variant='light' title={t`MO/SO optional`}>
+          <Trans>
+            No manufacturing or sales order is set. Subtract may not find stock
+            without a matching order reference on the item.
+          </Trans>
+        </Alert>
+      )}
 
       {part && (
         <Card withBorder p='md'>
@@ -394,7 +384,7 @@ function QuickCountWorkbench({
                 color='green'
                 leftSection={<IconPlus size={18} />}
                 loading={committing}
-                disabled={!canCreateStock}
+                disabled={!canCreateStock || !canCommit}
                 onClick={() => commit('add')}
               >
                 <Trans>Add</Trans>
@@ -403,7 +393,7 @@ function QuickCountWorkbench({
                 color='red'
                 leftSection={<IconMinus size={18} />}
                 loading={committing}
-                disabled={!canAdjustStock}
+                disabled={!canAdjustStock || !canCommit}
                 onClick={() => commit('subtract')}
               >
                 <Trans>Subtract</Trans>
@@ -420,8 +410,6 @@ export default function QuickCount() {
   const user = useUserState();
   const [scanTarget, setScanTarget] = useState<QuickCountScanTarget>('placard');
   const [cameraAvailable, setCameraAvailable] = useState(true);
-  const qtyPhotoFallbackRef = useRef<() => void>(() => {});
-
   const canUsePage = useMemo(
     () =>
       user.hasViewPermission(ModelType.part) &&
@@ -452,13 +440,8 @@ export default function QuickCount() {
         setScanTarget={setScanTarget}
         cameraAvailable={cameraAvailable}
         setCameraAvailable={setCameraAvailable}
-        onQtyPhotoFallback={() => qtyPhotoFallbackRef.current()}
       >
-        <QuickCountWorkbench
-          onRegisterQtyPhotoFallback={(open) => {
-            qtyPhotoFallbackRef.current = open;
-          }}
-        />
+        <QuickCountWorkbench />
       </QuickCountScannerProvider>
     </>
   );
