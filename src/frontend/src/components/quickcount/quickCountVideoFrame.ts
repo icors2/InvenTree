@@ -60,25 +60,47 @@ export async function waitForNextPresentedFrame(
   });
 }
 
-/** Draw the full video frame (videoWidth × videoHeight) to a JPEG blob. */
-export async function captureVideoFrameJpeg(
+/** Side length of a center square crop (matches legacy ImageCapture stills). */
+export function squareCoverCaptureSide(
+  videoWidth: number,
+  videoHeight: number
+): number {
+  return Math.min(videoWidth, videoHeight);
+}
+
+/**
+ * Capture a square still using CSS {@code object-fit: cover} semantics on the
+ * live frame — same framing operators saw with PR #10 preview + ImageCapture.
+ */
+export async function captureVideoFrameSquareCoverJpeg(
   video: HTMLVideoElement,
   jpegQuality = 0.92
 ): Promise<Blob | null> {
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  if (!width || !height) {
+  const videoWidth = video.videoWidth;
+  const videoHeight = video.videoHeight;
+  const side = squareCoverCaptureSide(videoWidth, videoHeight);
+  if (!side) {
     return null;
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = side;
+  canvas.height = side;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     return null;
   }
-  ctx.drawImage(video, 0, 0, width, height);
+
+  const scale = Math.max(side / videoWidth, side / videoHeight);
+  const drawWidth = videoWidth * scale;
+  const drawHeight = videoHeight * scale;
+  ctx.drawImage(
+    video,
+    (side - drawWidth) / 2,
+    (side - drawHeight) / 2,
+    drawWidth,
+    drawHeight
+  );
 
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), 'image/jpeg', jpegQuality);
