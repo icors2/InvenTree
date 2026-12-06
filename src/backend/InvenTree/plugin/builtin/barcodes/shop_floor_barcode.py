@@ -17,6 +17,7 @@ import structlog
 from part.models import Part
 from plugin import InvenTreePlugin
 from plugin.mixins import BarcodeMixin, SettingsMixin
+from stock.models import StockLocation
 from users.permissions import check_user_permission
 
 logger = structlog.get_logger('inventree')
@@ -66,6 +67,36 @@ def order_ref_pattern(regex: str) -> re.Pattern[str] | None:
         return None
 
 
+def resolve_stock_location_by_name(
+    barcode_data: str,
+) -> tuple[StockLocation | None, str | None]:
+    """Match a stock location by its ``name`` field (trimmed, case-insensitive).
+
+    Returns:
+        (location, error): A unique match, no match (``None``, ``None``), or an
+        ambiguity error (``None``, message) when multiple locations share the
+        name ignoring case and there is no single exact-case match.
+    """
+    data = normalize_barcode(barcode_data)
+
+    if not data:
+        return None, None
+
+    matches = StockLocation.objects.filter(name__iexact=data)
+
+    if not matches.exists():
+        return None, None
+
+    if matches.count() == 1:
+        return matches.first(), None
+
+    exact = matches.filter(name=data).order_by('pk')
+    if exact.count() == 1:
+        return exact.first(), None
+
+    return None, _('Multiple stock locations match this name')
+
+
 def matches_order_ref(barcode_data: str, regex: str) -> bool:
     """Return True if trimmed barcode data matches the order reference pattern."""
     data = normalize_barcode(barcode_data)
@@ -87,8 +118,8 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
     SLUG = 'shopfloorbarcode'
     TITLE = _('Shop Floor Placard Barcodes')
     DESCRIPTION = _(
-        'Match part IPN barcodes and manufacturing/sales order line references '
-        'from shop floor placards'
+        'Match part IPN barcodes, stock location name labels, and '
+        'manufacturing/sales order line references from shop floor placards'
     )
     VERSION = '1.0.0'
     AUTHOR = _("Chris O'Neal InvenTree fork")
@@ -136,6 +167,22 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, InvenTreePlugin):
                 'order_ref': data,
                 'match_type': 'order_ref',
                 'success': _('Recognized order reference barcode'),
+            }
+
+        location, location_error = resolve_stock_location_by_name(data)
+
+        if location_error:
+            return {'error': location_error}
+
+        if location is not None:
+            if not check_user_permission(user, StockLocation, 'view'):
+                return None
+
+            label = StockLocation.barcode_model_type()
+
+            return {
+                label: location.format_matched_response(user=user),
+                'success': _('Found matching stock location'),
             }
 
         return None

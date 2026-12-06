@@ -9,7 +9,9 @@ from plugin.builtin.barcodes.shop_floor_barcode import (
     DEFAULT_ORDER_REF_REGEX,
     match_part_by_ipn,
     matches_order_ref,
+    resolve_stock_location_by_name,
 )
+from stock.models import StockLocation
 
 PLUGIN_NAME = 'ShopFloorBarcodePlugin'
 PLUGIN_SLUG = 'shopfloorbarcode'
@@ -37,13 +39,25 @@ class ShopFloorBarcodeHelperTests(InvenTreeAPITestCase):
         """Invalid regex does not raise and never matches."""
         self.assertFalse(matches_order_ref('FAB0018526-003-01', '[invalid'))
 
+    def test_location_name_helpers(self):
+        """Location name resolution is case-insensitive when unique."""
+        loc = StockLocation.objects.create(name='QC-Unique-Rack')
+        matched, err = resolve_stock_location_by_name('  qc-unique-rack ')
+        self.assertIsNone(err)
+        self.assertEqual(matched.pk, loc.pk)
+
+        StockLocation.objects.create(name='Dup-Loc')
+        StockLocation.objects.create(name='dup-loc')
+        _matched, err = resolve_stock_location_by_name('DUP-LOC')
+        self.assertIsNotNone(err)
+
 
 class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
     """Tests for part IPN and order reference barcode scanning."""
 
     SCAN_URL = reverse('api-barcode-scan')
 
-    roles = ['part.view', 'stock.view', 'stock.change']
+    roles = ['part.view', 'stock.view', 'stock_location.view', 'stock.change']
 
     @classmethod
     def setUpTestData(cls):
@@ -70,6 +84,9 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
             name='Widget Solo', description='Single IPN case test', IPN='ZZ-TEST-99'
         )
 
+        cls.location_rack = StockLocation.objects.create(name='Rack-a100')
+        cls.location_wld = StockLocation.objects.create(name='WLD-F008')
+
     def scan(self, barcode: str, expected_code: int = 200):
         """POST a barcode to the scan endpoint."""
         return self.post(
@@ -89,6 +106,15 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
 
         match_lower = match_part_by_ipn('item-ipn-001')
         self.assertEqual(match_lower.pk, self.part_other_case.pk)
+
+    def test_location_name_scan_response(self):
+        """Plain location name barcode returns stocklocation payload."""
+        data = self.scan('rack-A100')
+        self.assertEqual(data['plugin'], PLUGIN_NAME)
+        self.assertEqual(data['stocklocation']['pk'], self.location_rack.pk)
+
+        data = self.scan('wld-f008')
+        self.assertEqual(data['stocklocation']['pk'], self.location_wld.pk)
 
     def test_order_ref_scan_response(self):
         """Order placard barcode returns order_ref payload (not a model match)."""
