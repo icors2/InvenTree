@@ -1,5 +1,6 @@
-const UPLOAD_MAX_EDGE = 2400;
-const UPLOAD_JPEG_QUALITY = 0.9;
+/** Long edge cap for read-placard uploads (field bandwidth + server decode). */
+const UPLOAD_MAX_EDGE = 1920;
+const UPLOAD_JPEG_QUALITY = 0.85;
 
 export async function blobToImageBitmap(
   blob: Blob

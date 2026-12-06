@@ -1,19 +1,42 @@
 """API tests for shop-floor Quick Count stock matching behaviour."""
 
+import json
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
+from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
 from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part
+from plugin import registry
+from plugin.builtin.barcodes.shop_floor_barcode import ShopFloorQuickCountView
 from stock.models import StockItem, StockLocation
+from stock.quick_count_service import quick_count_add, quick_count_subtract
 from stock.quick_count_subtract_plan import (
     InsufficientStockError,
     SubtractLine,
     plan_quick_count_subtract,
 )
+
+PLUGIN_SLUG = 'shopfloorbarcode'
+QUICK_COUNT_URL = '/plugin/shopfloorbarcode/quick-count/'
+
+
+def _post_quick_count(user, payload: dict, *, expected_code: int = 200) -> dict:
+    """POST the plugin quick-count view (session-auth, JSON body)."""
+    factory = RequestFactory()
+    request = factory.post(
+        QUICK_COUNT_URL, data=json.dumps(payload), content_type='application/json'
+    )
+    request.user = user
+    response = ShopFloorQuickCountView.as_view()(request)
+    if response.status_code != expected_code:
+        raise AssertionError(
+            f'quick-count status {response.status_code}, body={response.content!r}'
+        )
+    return json.loads(response.content.decode() or '{}')
 
 
 class QuickCountStockMatchTests(InvenTreeAPITestCase):
@@ -75,6 +98,7 @@ class QuickCountOrderRefFlowTests(InvenTreeAPITestCase):
     def setUpTestData(cls):
         """Part and location for order_ref create/add/subtract flow tests."""
         super().setUpTestData()
+        registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
         cls.part = Part.objects.create(name='Kanban part', IPN='QC-KANBAN-01')
         cls.location = StockLocation.objects.create(name='BIN-A1')
 
@@ -140,33 +164,49 @@ class QuickCountOrderRefFlowTests(InvenTreeAPITestCase):
         return plan
 
     def test_create_metadata_add_again_then_subtract(self):
-        """Create stock, persist order_ref, second add hits same item, subtract works."""
-        create_url = reverse('api-stock-list')
-        self.post(
-            create_url,
-            {'part': self.part.pk, 'location': self.location.pk, 'quantity': 4},
-            expected_code=201,
+        """Quick Count endpoint: create, order_ref, add again, subtract."""
+        rsp = _post_quick_count(
+            self.user,
+            {
+                'mode': 'add',
+                'part': self.part.pk,
+                'location': self.location.pk,
+                'quantity': 4,
+                'order_ref': self.ORDER,
+                'notes': 'quick count',
+            },
         )
-        stock_pk = StockItem.objects.get(part=self.part, location=self.location).pk
-        self._patch_order_ref(stock_pk, self.ORDER)
-
+        stock_pk = rsp['stock_item_pk']
         item = StockItem.objects.get(pk=stock_pk)
         self.assertEqual(self._normalize(item.get_metadata('order_ref')), self.ORDER)
 
         match_pk = self._find_match_pk(self.ORDER)
         self.assertEqual(match_pk, stock_pk)
 
-        add_url = reverse('api-stock-add')
-        self.post(
-            add_url,
-            {'items': [{'pk': stock_pk, 'quantity': 4}], 'notes': ''},
-            expected_code=201,
+        _post_quick_count(
+            self.user,
+            {
+                'mode': 'add',
+                'part': self.part.pk,
+                'location': self.location.pk,
+                'quantity': 4,
+                'order_ref': self.ORDER,
+            },
         )
         item.refresh_from_db()
         self.assertEqual(item.quantity, 8)
 
-        plan = self._apply_subtract_plan(self.ORDER, 4)
-        self.assertFalse(plan.order_fallback)
+        sub = _post_quick_count(
+            self.user,
+            {
+                'mode': 'subtract',
+                'part': self.part.pk,
+                'location': self.location.pk,
+                'quantity': 4,
+                'order_ref': self.ORDER,
+            },
+        )
+        self.assertFalse(sub['order_fallback'])
         item.refresh_from_db()
         self.assertEqual(item.quantity, 4)
 
@@ -232,3 +272,84 @@ class QuickCountSubtractPlanTests(InvenTreeAPITestCase):
             plan_quick_count_subtract(lines, 5, '')
         self.assertEqual(ctx.exception.available, 3)
         self.assertEqual(ctx.exception.requested, 5)
+
+
+class QuickCountServerConcurrencyTests(InvenTreeAPITestCase):
+    """Server-side subtract must not over-deduct under sequential commits."""
+
+    roles = ['part.view', 'stock.view', 'stock.add', 'stock.change']
+
+    @classmethod
+    def setUpTestData(cls):
+        """Enable shop-floor plugin and seed one stock row."""
+        super().setUpTestData()
+        registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
+        cls.part = Part.objects.create(name='Concurrency part', IPN='QC-CONC-01')
+        cls.location = StockLocation.objects.create(name='BIN-CONC')
+        cls.item = StockItem.objects.create(
+            part=cls.part, location=cls.location, quantity=5
+        )
+
+    def test_sequential_subtract_insufficient_after_first(self):
+        """Second subtract fails when the first already consumed stock."""
+        _post_quick_count(
+            self.user,
+            {
+                'mode': 'subtract',
+                'part': self.part.pk,
+                'location': self.location.pk,
+                'quantity': 3,
+                'order_ref': '',
+            },
+        )
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.quantity, 2)
+
+        rsp = _post_quick_count(
+            self.user,
+            {
+                'mode': 'subtract',
+                'part': self.part.pk,
+                'location': self.location.pk,
+                'quantity': 3,
+                'order_ref': '',
+            },
+            expected_code=400,
+        )
+        self.assertEqual(rsp['error'], 'insufficient_stock')
+        self.assertEqual(float(rsp['available']), 2.0)
+
+    def test_service_subtract_matches_planner_split(self):
+        """Service applies split removals in one transaction."""
+        split_loc = StockLocation.objects.create(name='BIN-SPLIT')
+        StockItem.objects.create(part=self.part, location=split_loc, quantity=2)
+        StockItem.objects.create(part=self.part, location=split_loc, quantity=4)
+        result = quick_count_subtract(
+            user=self.user,
+            part_pk=self.part.pk,
+            location_pk=split_loc.pk,
+            quantity=5,
+            order_ref='',
+        )
+        self.assertEqual(
+            sorted(row['quantity'] for row in result['allocations']), [2, 3]
+        )
+        remaining = StockItem.objects.filter(
+            part=self.part, location=split_loc, quantity__gt=0
+        )
+        self.assertEqual(remaining.count(), 1)
+        self.assertEqual(float(remaining.first().quantity), 1)
+
+    def test_add_persists_order_ref_without_separate_patch(self):
+        """Add endpoint writes order_ref metadata in the same commit."""
+        order = 'FAB0099010-001-0101'
+        meta_loc = StockLocation.objects.create(name='BIN-META-ONLY')
+        rsp = quick_count_add(
+            user=self.user,
+            part_pk=self.part.pk,
+            location_pk=meta_loc.pk,
+            quantity=2,
+            order_ref=order,
+        )
+        item = StockItem.objects.get(pk=rsp['stock_item_pk'])
+        self.assertEqual(item.get_metadata('order_ref'), order)

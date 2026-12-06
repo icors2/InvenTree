@@ -296,6 +296,31 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         payload = read_placard_still(jpeg, self.user)
         self.assertEqual(payload['stocklocation']['pk'], self.location.pk)
 
+    def test_read_placard_still_decodes_after_downscale(self):
+        """Downscaled JPEG (shop-floor upload size) still decodes synthetic barcode."""
+        try:
+            import zxingcpp  # noqa: F401
+            from PIL import Image
+        except ImportError:
+            self.skipTest('zxing-cpp or Pillow not installed')
+
+        from io import BytesIO
+
+        jpeg = _synthetic_code128_jpeg('SNAP-IPN-77')
+        image = Image.open(BytesIO(jpeg)).convert('RGB')
+        longest = max(image.size)
+        max_edge = 1920
+        if longest > max_edge:
+            scale = max_edge / longest
+            image = image.resize(
+                (int(image.width * scale), int(image.height * scale)),
+                Image.Resampling.LANCZOS,
+            )
+        buf = BytesIO()
+        image.save(buf, format='JPEG', quality=85)
+        payload = read_placard_still(buf.getvalue(), self.user)
+        self.assertEqual(payload['part']['pk'], self.part.pk)
+
     def test_read_placard_http_endpoint(self):
         """POST /read-placard/ returns JSON without persisting uploads."""
         try:

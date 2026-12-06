@@ -5,15 +5,13 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef,
-  useState
+  useRef
 } from 'react';
 
 export type QuickCountScanTarget = 'placard' | 'location' | 'order' | 'qty';
 
 export type QuickCountScannerContextValue = {
   scanTarget: QuickCountScanTarget;
-  snapRequestId: number;
   requestFieldSnap: (target: QuickCountScanTarget) => void;
   clearTargetScan: () => void;
   scannerSectionRef: RefObject<HTMLDivElement | null>;
@@ -40,7 +38,6 @@ export function QuickCountScannerProvider({
   setCameraAvailable: (available: boolean) => void;
 }>) {
   const scannerSectionRef = useRef<HTMLDivElement>(null);
-  const [snapRequestId, setSnapRequestId] = useState(0);
 
   const scrollToScanner = useCallback(() => {
     scannerSectionRef.current?.scrollIntoView({
@@ -49,11 +46,10 @@ export function QuickCountScannerProvider({
     });
   }, []);
 
-  const requestFieldSnap = useCallback(
+  const requestFieldScan = useCallback(
     (target: QuickCountScanTarget) => {
       setScanTarget(target);
       scrollToScanner();
-      setSnapRequestId((id) => id + 1);
     },
     [scrollToScanner, setScanTarget]
   );
@@ -65,8 +61,7 @@ export function QuickCountScannerProvider({
   const value = useMemo(
     (): QuickCountScannerContextValue => ({
       scanTarget,
-      snapRequestId,
-      requestFieldSnap,
+      requestFieldSnap: requestFieldScan,
       clearTargetScan,
       scannerSectionRef,
       scrollToScanner,
@@ -75,8 +70,7 @@ export function QuickCountScannerProvider({
     }),
     [
       scanTarget,
-      snapRequestId,
-      requestFieldSnap,
+      requestFieldScan,
       clearTargetScan,
       cameraAvailable,
       setCameraAvailable

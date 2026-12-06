@@ -8,6 +8,7 @@ Matches placard barcodes used on the shop floor:
 
 from __future__ import annotations
 
+import json
 import re
 
 from django.contrib.auth.decorators import login_required
@@ -24,6 +25,11 @@ from plugin import InvenTreePlugin, registry
 from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
+from stock.quick_count_service import (
+    InsufficientStockError,
+    quick_count_add,
+    quick_count_subtract,
+)
 from users.permissions import check_user_permission
 
 logger = structlog.get_logger('inventree')
@@ -219,6 +225,90 @@ class ShopFloorBarcodeReadPlacardView(View):
         return JsonResponse(payload)
 
 
+class ShopFloorQuickCountView(View):
+    """Atomic Quick Count add/subtract for shop-floor operators."""
+
+    http_method_names = ['post']
+
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Require a logged-in session."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        """Apply add or subtract for one part at one location."""
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'authentication_required'}, status=401)
+
+        try:
+            body = json.loads(request.body.decode() or '{}')
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({'error': 'invalid_json'}, status=400)
+
+        mode = str(body.get('mode', '')).strip().lower()
+        if mode not in ('add', 'subtract'):
+            return JsonResponse({'error': 'invalid_mode'}, status=400)
+
+        try:
+            part_pk = int(body.get('part'))
+            location_pk = int(body.get('location'))
+            quantity = float(body.get('quantity'))
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'invalid_parameters'}, status=400)
+
+        order_ref = str(body.get('order_ref') or '')
+        notes = str(body.get('notes') or '')
+
+        if mode == 'add':
+            if not (
+                check_user_permission(request.user, StockItem, 'add')
+                or check_user_permission(request.user, StockItem, 'change')
+            ):
+                return JsonResponse({'error': 'permission_denied'}, status=403)
+            try:
+                result = quick_count_add(
+                    user=request.user,
+                    part_pk=part_pk,
+                    location_pk=location_pk,
+                    quantity=quantity,
+                    order_ref=order_ref,
+                    notes=notes,
+                )
+            except ValueError:
+                return JsonResponse({'error': 'invalid_quantity'}, status=400)
+            except Part.DoesNotExist:
+                return JsonResponse({'error': 'part_not_found'}, status=404)
+            except StockLocation.DoesNotExist:
+                return JsonResponse({'error': 'location_not_found'}, status=404)
+            return JsonResponse(result)
+
+        if not check_user_permission(request.user, StockItem, 'change'):
+            return JsonResponse({'error': 'permission_denied'}, status=403)
+        try:
+            result = quick_count_subtract(
+                user=request.user,
+                part_pk=part_pk,
+                location_pk=location_pk,
+                quantity=quantity,
+                order_ref=order_ref,
+                notes=notes,
+            )
+        except InsufficientStockError as exc:
+            return JsonResponse(
+                {
+                    'error': 'insufficient_stock',
+                    'requested': exc.requested,
+                    'available': exc.available,
+                },
+                status=400,
+            )
+        except ValueError:
+            return JsonResponse({'error': 'invalid_quantity'}, status=400)
+        except StockLocation.DoesNotExist:
+            return JsonResponse({'error': 'location_not_found'}, status=404)
+        return JsonResponse(result)
+
+
 class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePlugin):
     """Barcode plugin for shop-floor placard part IPNs and order references."""
 
@@ -305,4 +395,5 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 ShopFloorBarcodeReadPlacardView.as_view(),
                 name='read-placard',
             ),
+            path('quick-count/', ShopFloorQuickCountView.as_view(), name='quick-count'),
         ]

@@ -1,0 +1,41 @@
+#!/usr/bin/env node
+/**
+ * Fail when Quick Count user-visible strings are missing from the English catalog.
+ * Run after `yarn extract` (also used post-compile in CI-ish local checks).
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const poPath = join(root, 'src/locales/en/messages.po');
+const po = readFileSync(poPath, 'utf8');
+
+const requiredMsgids = [
+  'Stock added',
+  'Stock removed',
+  'MO/SO fallback',
+  'Not enough stock',
+  'Requested {0}, but only {1} available at this location for this part.',
+  'Snap placard',
+  'Snap location',
+  'Snap MO/SO',
+  'Retake photo',
+  'Camera timed out'
+];
+
+const missing = requiredMsgids.filter((msgid) => {
+  const needle = `msgid "${msgid}"`;
+  return !po.includes(needle);
+});
+
+if (missing.length > 0) {
+  console.error('Missing Lingui msgids in en/messages.po:\n');
+  for (const msgid of missing) {
+    console.error(`  - ${msgid}`);
+  }
+  console.error('\nRun: yarn extract && yarn compile');
+  process.exit(1);
+}
+
+console.log('Quick Count Lingui catalog OK');

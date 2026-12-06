@@ -7,7 +7,7 @@ import {
 import { ApiEndpoints, ModelType, UserRoles, apiUrl } from '@lib/index';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Card, Group, Stack, Text } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
@@ -34,7 +34,11 @@ import {
   quickCountAddStock,
   quickCountSubtractStock
 } from '../../hooks/UseQuickCountStock';
-import { QuickCountInsufficientStockError } from '../../hooks/quickCountSubtractPlan';
+import { QuickCountInsufficientStockError } from '../../hooks/UseQuickCountStock';
+import {
+  quickCountPartFromPayload,
+  quickCountStockLocationFromPayload
+} from '../../hooks/quickCountApiPayload';
 import {
   readQuickCountSession,
   sessionSnapshotHasWorkbenchData,
@@ -68,6 +72,10 @@ function QuickCountWorkbench() {
     () => sessionSeed?.quantity ?? 1
   );
   const [quantityOcrHighlight, setQuantityOcrHighlight] = useState(false);
+  const [userEditedOrder, setUserEditedOrder] = useState(false);
+  const [userEditedQty, setUserEditedQty] = useState(false);
+  const [onlyFillEmptyPlacardFields, setOnlyFillEmptyPlacardFields] =
+    useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | undefined>();
   const [committing, setCommitting] = useState(false);
@@ -108,13 +116,24 @@ function QuickCountWorkbench() {
     [clearTargetScan, focusQuantity]
   );
 
-  const applyPartFromApi = useCallback((partPayload: QuickCountPart) => {
-    setPart({
-      pk: partPayload.pk,
-      name: partPayload.name,
-      IPN: partPayload.IPN,
-      thumbnail: partPayload.thumbnail
-    });
+  const applyPartFromApi = useCallback(async (partPayload: unknown) => {
+    let normalized = quickCountPartFromPayload(partPayload);
+    if (!normalized) {
+      return;
+    }
+
+    if (!normalized.name?.trim() || !normalized.IPN?.trim()) {
+      try {
+        const rsp = await api.get(
+          apiUrl(ApiEndpoints.part_list, normalized.pk)
+        );
+        normalized = quickCountPartFromPayload(rsp.data) ?? normalized;
+      } catch {
+        // keep partial payload
+      }
+    }
+
+    setPart(normalized);
     setScanError(undefined);
   }, []);
 
@@ -203,30 +222,62 @@ function QuickCountWorkbench() {
   );
 
   const applyReadPlacardResult = useCallback(
-    (result: ReadPlacardResult, target: QuickCountScanTarget) => {
+    (
+      result: ReadPlacardResult,
+      target: QuickCountScanTarget,
+      options?: { onlyFillEmpty?: boolean }
+    ) => {
       if (result.error) {
         setScanError(String(result.error));
       }
 
+      const onlyFillEmpty = Boolean(options?.onlyFillEmpty);
       const fillPart = target === 'placard';
       const fillLocation = target === 'placard' || target === 'location';
       const fillOrder = target === 'placard' || target === 'order';
       const fillQty = target === 'placard' || target === 'qty';
 
-      if (fillPart && result.part) {
-        applyPartFromApi(result.part);
+      if (fillPart && result.part && (!onlyFillEmpty || !part)) {
+        void applyPartFromApi(result.part);
       }
-      if (fillLocation && result.stocklocation?.pk) {
-        applyLocationPk(result.stocklocation.pk, result.stocklocation.name);
+
+      const resolvedLocation = quickCountStockLocationFromPayload(
+        result.stocklocation
+      );
+      if (fillLocation && resolvedLocation && (!onlyFillEmpty || !locationPk)) {
+        applyLocationPk(resolvedLocation.pk, resolvedLocation.name);
       }
-      if (fillOrder && result.order_ref) {
+
+      if (
+        fillOrder &&
+        result.order_ref &&
+        (!onlyFillEmpty || (!orderRef.trim() && !userEditedOrder))
+      ) {
         applyOrderRef(result.order_ref);
       }
-      if (fillQty && result.qty !== undefined && result.qty > 0) {
+      if (
+        fillQty &&
+        result.qty !== undefined &&
+        result.qty > 0 &&
+        (!onlyFillEmpty || (!userEditedQty && quantity === 1))
+      ) {
         applyQuantityFromOcr(result.qty);
       }
+
+      setOnlyFillEmptyPlacardFields(false);
     },
-    [applyLocationPk, applyOrderRef, applyPartFromApi, applyQuantityFromOcr]
+    [
+      applyLocationPk,
+      applyOrderRef,
+      applyPartFromApi,
+      applyQuantityFromOcr,
+      locationPk,
+      orderRef,
+      part,
+      quantity,
+      userEditedOrder,
+      userEditedQty
+    ]
   );
 
   const prepareForNextPlacard = useCallback(() => {
@@ -234,6 +285,9 @@ function QuickCountWorkbench() {
     setOrderRef('');
     setQuantity(1);
     setQuantityOcrHighlight(false);
+    setUserEditedOrder(false);
+    setUserEditedQty(false);
+    setOnlyFillEmptyPlacardFields(false);
     setScanError(undefined);
     setPlacardClearKey((key) => key + 1);
   }, []);
@@ -409,6 +463,8 @@ function QuickCountWorkbench() {
         hasLocation={hasLocation}
         hasOrder={hasOrder}
         hasQty={hasQty}
+        onlyFillEmptyPlacardFields={onlyFillEmptyPlacardFields}
+        onPlacardRetakeRequested={() => setOnlyFillEmptyPlacardFields(true)}
         onPlacardResult={applyReadPlacardResult}
         onWedgeScan={handleWedgeScan}
       />
@@ -441,17 +497,26 @@ function QuickCountWorkbench() {
       {part && (
         <Card withBorder p='md'>
           <Stack gap='md'>
-            <Group wrap='nowrap'>
+            <Group wrap='nowrap' align='flex-start'>
               <Thumbnail
                 src={part.thumbnail ?? undefined}
-                alt={part.name}
+                alt={part.name || part.IPN || 'Part'}
                 size={48}
               />
-              <Stack gap={2}>
-                <Title order={4}>{part.name}</Title>
-                <Text size='sm' c='dimmed'>
-                  {part.IPN ?? ''}
+              <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+                <Text size='sm' fw={600} lineClamp={2}>
+                  {part.IPN?.trim() || part.name?.trim() || t`Part #${part.pk}`}
                 </Text>
+                {part.IPN?.trim() && part.name?.trim() ? (
+                  <Text size='sm' lineClamp={2}>
+                    {part.name}
+                  </Text>
+                ) : null}
+                {part.description?.trim() ? (
+                  <Text size='sm' c='dimmed' lineClamp={3}>
+                    {part.description}
+                  </Text>
+                ) : null}
                 <Button
                   type='button'
                   variant='subtle'
@@ -468,7 +533,10 @@ function QuickCountWorkbench() {
 
             <QuickCountOrderRefField
               orderRef={orderRef}
-              onOrderRefChange={setOrderRef}
+              onOrderRefChange={(value) => {
+                setUserEditedOrder(true);
+                setOrderRef(value);
+              }}
               onOrderResolved={applyOrderRef}
               orderInputRef={orderRefInputRef}
             />
@@ -479,6 +547,7 @@ function QuickCountWorkbench() {
               quantityOcrHighlight={quantityOcrHighlight}
               onQuantityChange={(value) => {
                 setQuantityOcrHighlight(false);
+                setUserEditedQty(true);
                 setQuantity(value);
               }}
             />

@@ -38,7 +38,9 @@
         "lib": "tsc --p ./tsconfig.lib.json && vite --config vite.lib.config.ts build",
         "preview": "vite preview",
         "extract": "lingui extract",
-        "compile": "lingui compile --typescript"
+        "compile": "lingui compile --typescript",
+        "check-quickcount-i18n": "node scripts/check-lingui-quickcount.mjs",
+        "test:quickcount-payload": "node scripts/quickCountApiPayload.test.mjs"
     },
     "dependencies": {
         "@codemirror/autocomplete": "^6.20.1",
