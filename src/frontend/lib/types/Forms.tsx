@@ -134,6 +134,10 @@ export type ApiFormFieldType = {
   autoFillFilters?: any;
   adjustValue?: (value: any) => any;
   onValueChange?: (value: any, record?: any) => void;
+  /** Called when the user presses Enter in a searchable tree/related field. */
+  onSearchSubmit?: (searchText: string) => void | Promise<void>;
+  /** Hide the default barcode scan button beside tree/related fields. */
+  hideBarcodeButton?: boolean;
   adjustFilters?: (value: ApiFormAdjustFilterType) => any;
   addRow?: () => any;
   headers?: ApiFormFieldHeader[];

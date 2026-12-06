@@ -1,10 +1,10 @@
 import { t } from '@lingui/core/macro';
-import { Box, Group, Stack, Text, TextInput } from '@mantine/core';
-import { type RefObject, useRef, useState } from 'react';
+import { Group, Stack, Text, TextInput } from '@mantine/core';
+import { type RefObject, useCallback, useState } from 'react';
 
 import { extractOrderRefFromScan } from '@lib/functions/shopFloorBarcode';
 import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
-import BarcodeKeyboardInput from '../barcodes/BarcodeKeyboardInput';
+import { handleBarcodeWedgeKeyDown } from '../barcodes/barcodeWedgeKeyDown';
 import { ScanButton } from '../buttons/ScanButton';
 
 export function QuickCountOrderRefField({
@@ -20,32 +20,39 @@ export function QuickCountOrderRefField({
 }>) {
   const [orderScanning, setOrderScanning] = useState(false);
   const [orderScanError, setOrderScanError] = useState<string | undefined>();
-  const wedgeRef = useRef<HTMLDivElement>(null);
 
-  const resolveOrderBarcode = async (raw: string) => {
-    setOrderScanning(true);
-    setOrderScanError(undefined);
-
-    try {
-      const local = extractOrderRefFromScan(raw);
-      if (local) {
-        onOrderResolved(local);
+  const resolveOrderBarcode = useCallback(
+    async (raw: string) => {
+      const text = raw.trim();
+      if (!text) {
         return;
       }
 
-      const data = await postQuickCountBarcode(raw);
-      if (data.order_ref) {
-        const normalized =
-          extractOrderRefFromScan(data.order_ref) ?? data.order_ref;
-        onOrderResolved(normalized);
-        return;
-      }
+      setOrderScanning(true);
+      setOrderScanError(undefined);
 
-      setOrderScanError(t`Not an order barcode`);
-    } finally {
-      setOrderScanning(false);
-    }
-  };
+      try {
+        const local = extractOrderRefFromScan(text);
+        if (local) {
+          onOrderResolved(local);
+          return;
+        }
+
+        const data = await postQuickCountBarcode(text);
+        if (data.order_ref) {
+          const normalized =
+            extractOrderRefFromScan(data.order_ref) ?? data.order_ref;
+          onOrderResolved(normalized);
+          return;
+        }
+
+        setOrderScanError(t`Not an order barcode`);
+      } finally {
+        setOrderScanning(false);
+      }
+    },
+    [onOrderResolved]
+  );
 
   return (
     <Stack gap='xs'>
@@ -54,9 +61,22 @@ export function QuickCountOrderRefField({
         <TextInput
           ref={orderInputRef}
           style={{ flex: 1 }}
-          description={t`Full order barcode from the placard`}
+          aria-label='quick-count-order-input'
+          description={t`Scan order barcode (FAB… / FIT…) or type and press Enter`}
+          placeholder={t`Order number`}
           value={orderRef}
+          disabled={orderScanning}
           onChange={(event) => onOrderRefChange(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            handleBarcodeWedgeKeyDown(
+              event,
+              orderRef,
+              onOrderRefChange,
+              (submitted) => {
+                void resolveOrderBarcode(submitted);
+              }
+            );
+          }}
         />
         <ScanButton
           title={t`Scan order barcode`}
@@ -80,19 +100,6 @@ export function QuickCountOrderRefField({
           }}
         />
       </Group>
-      <Text size='xs' c='dimmed'>
-        {t`Scan order barcode (FAB… / FIT…) or type manually`}
-      </Text>
-      <Box ref={wedgeRef}>
-        <BarcodeKeyboardInput
-          onScan={resolveOrderBarcode}
-          processing={orderScanning}
-          actionText={t`Set order`}
-          ariaLabel='quick-count-order-scan-input'
-          autoFocus={false}
-          showSubmitButton={false}
-        />
-      </Box>
       {orderScanError && (
         <Text size='sm' c='red'>
           {orderScanError}

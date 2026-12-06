@@ -1,12 +1,11 @@
 import { t } from '@lingui/core/macro';
 import { Box, Group, Stack, Text } from '@mantine/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ModelType } from '@lib/enums/ModelType';
 import { ApiEndpoints, apiUrl } from '@lib/index';
 import type { ApiFormFieldType } from '@lib/types/Forms';
 import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
-import BarcodeKeyboardInput from '../barcodes/BarcodeKeyboardInput';
 import { ScanButton } from '../buttons/ScanButton';
 import { StandaloneField } from '../forms/StandaloneField';
 
@@ -22,7 +21,39 @@ export function QuickCountLocationField({
   onLocationScanError: (message: string | undefined) => void;
 }>) {
   const [locScanning, setLocScanning] = useState(false);
-  const wedgeContainerRef = useRef<HTMLDivElement>(null);
+  const locationContainerRef = useRef<HTMLDivElement>(null);
+
+  const resolveLocationBarcode = useCallback(
+    async (barcode: string) => {
+      const text = barcode.trim();
+      if (!text) {
+        return;
+      }
+
+      setLocScanning(true);
+      onLocationScanError(undefined);
+
+      try {
+        const data = await postQuickCountBarcode(text);
+
+        if (data.error) {
+          onLocationScanError(data.error);
+          return;
+        }
+
+        const pk = data.stocklocation?.pk;
+        if (pk) {
+          onLocationResolved(pk);
+          return;
+        }
+
+        onLocationScanError(t`Location not found`);
+      } finally {
+        setLocScanning(false);
+      }
+    },
+    [onLocationResolved, onLocationScanError]
+  );
 
   const locationFieldDef: ApiFormFieldType = useMemo(
     () => ({
@@ -30,6 +61,9 @@ export function QuickCountLocationField({
       model: ModelType.stocklocation,
       api_url: apiUrl(ApiEndpoints.stock_location_list),
       required: true,
+      hideBarcodeButton: true,
+      description: t`Scan the location label (or type code and press Enter)`,
+      disabled: locScanning,
       filters: {
         structural: false
       },
@@ -38,37 +72,19 @@ export function QuickCountLocationField({
           onLocationResolved(value);
           onLocationScanError(undefined);
         }
-      }
+      },
+      onSearchSubmit: resolveLocationBarcode
     }),
-    [onLocationResolved, onLocationScanError]
+    [
+      locScanning,
+      onLocationResolved,
+      onLocationScanError,
+      resolveLocationBarcode
+    ]
   );
 
-  const resolveLocationBarcode = async (barcode: string) => {
-    setLocScanning(true);
-    onLocationScanError(undefined);
-
-    try {
-      const data = await postQuickCountBarcode(barcode);
-
-      if (data.error) {
-        onLocationScanError(data.error);
-        return;
-      }
-
-      const pk = data.stocklocation?.pk;
-      if (pk) {
-        onLocationResolved(pk);
-        return;
-      }
-
-      onLocationScanError(t`Location not found`);
-    } finally {
-      setLocScanning(false);
-    }
-  };
-
   useEffect(() => {
-    const input = wedgeContainerRef.current?.querySelector('input');
+    const input = locationContainerRef.current?.querySelector('input');
     input?.focus();
   }, [locationFieldKey]);
 
@@ -76,12 +92,13 @@ export function QuickCountLocationField({
     <Stack gap='xs'>
       <Text size='sm' fw={500}>{t`Stock location`}</Text>
       <Group align='flex-end' wrap='nowrap' gap='xs'>
-        <Box style={{ flex: 1 }}>
+        <Box ref={locationContainerRef} style={{ flex: 1 }}>
           <StandaloneField
             key={`qc-location-${locationFieldKey}`}
             fieldName='location'
             fieldDefinition={locationFieldDef}
             defaultValue={locationPk ?? undefined}
+            hideLabels
           />
         </Box>
         <ScanButton
@@ -102,19 +119,6 @@ export function QuickCountLocationField({
           }}
         />
       </Group>
-      <Text size='xs' c='dimmed'>
-        {t`Scan the location label (or type code and press Enter)`}
-      </Text>
-      <Box ref={wedgeContainerRef}>
-        <BarcodeKeyboardInput
-          onScan={resolveLocationBarcode}
-          processing={locScanning}
-          actionText={t`Set location`}
-          ariaLabel='quick-count-location-scan-input'
-          autoFocus={false}
-          showSubmitButton={false}
-        />
-      </Box>
     </Stack>
   );
 }
