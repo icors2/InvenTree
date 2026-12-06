@@ -24,6 +24,12 @@ export type BarcodeInputProps = {
   /** When the camera detects multiple codes in one frame, receive them together. */
   onMultiScan?: (barcodes: string[]) => void;
   processing?: boolean;
+  /** Override keyboard input aria-label (default: barcode-scan-keyboard-input). */
+  ariaLabel?: string;
+  /** Focus keyboard input on mount (default: true). */
+  autoFocus?: boolean;
+  /** Show submit button below keyboard input (default: true). */
+  showSubmitButton?: boolean;
   error?: string;
   label?: string;
   actionText?: string;
@@ -35,6 +41,9 @@ export function BarcodeInput({
   onMultiScan,
   error,
   processing,
+  ariaLabel,
+  autoFocus = true,
+  showSubmitButton = true,
   label = t`Barcode`,
   actionText = t`Scan`,
   resetKey
@@ -99,9 +108,25 @@ export function BarcodeInput({
         );
       case 'scanner':
       default:
-        return <BarcodeKeyboardInput onScan={onScanBarcode} />;
+        return (
+          <BarcodeKeyboardInput
+            onScan={onScanBarcode}
+            ariaLabel={ariaLabel}
+            autoFocus={autoFocus}
+            showSubmitButton={showSubmitButton}
+            processing={processing}
+          />
+        );
     }
-  }, [inputType, onMultiScan, onScanBarcode]);
+  }, [
+    ariaLabel,
+    autoFocus,
+    inputType,
+    onMultiScan,
+    onScanBarcode,
+    processing,
+    showSubmitButton
+  ]);
 
   return (
     <Box>

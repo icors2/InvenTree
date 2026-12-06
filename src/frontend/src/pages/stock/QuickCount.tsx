@@ -22,15 +22,15 @@ import {
   normalizeBarcode,
   preferLongerOrderRef
 } from '@lib/functions/shopFloorBarcode';
-import { ApiEndpoints, ModelType, UserRoles, apiUrl } from '@lib/index';
+import { ModelType, UserRoles } from '@lib/index';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../../App';
 import { BarcodeInput } from '../../components/barcodes/BarcodeInput';
-import { StandaloneField } from '../../components/forms/StandaloneField';
 import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
+import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
 import { showApiErrorMessage } from '../../functions/notifications';
+import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
 import {
   type QuickCountPart,
   quickCountAddStock,
@@ -72,6 +72,10 @@ export default function QuickCount() {
   const [scanError, setScanError] = useState<string | undefined>();
   const [committing, setCommitting] = useState(false);
   const [scanResetKey, setScanResetKey] = useState(0);
+  const [locationFieldKey, setLocationFieldKey] = useState(0);
+  const [locationScanError, setLocationScanError] = useState<
+    string | undefined
+  >();
 
   const orderRefInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
@@ -83,25 +87,6 @@ export default function QuickCount() {
   const focusQuantity = useCallback(() => {
     window.setTimeout(() => quantityInputRef.current?.focus(), 50);
   }, []);
-
-  const locationFieldDef = useMemo(
-    () => ({
-      field_type: 'related field' as const,
-      model: ModelType.stocklocation,
-      api_url: apiUrl(ApiEndpoints.stock_location_list),
-      required: true,
-      filters: {
-        structural: false
-      },
-      onValueChange: (value: number | null) => {
-        if (value) {
-          setLocationPk(value);
-          focusOrderRef();
-        }
-      }
-    }),
-    [focusOrderRef, setLocationPk]
-  );
 
   const applyOrderRef = useCallback(
     (value: string) => {
@@ -130,6 +115,8 @@ export default function QuickCount() {
   const applyLocationPk = useCallback(
     (pk: number) => {
       setLocationPk(pk);
+      setLocationFieldKey((key) => key + 1);
+      setLocationScanError(undefined);
       focusOrderRef();
     },
     [focusOrderRef, setLocationPk]
@@ -137,10 +124,12 @@ export default function QuickCount() {
 
   const processBarcodeApi = useCallback(
     async (barcode: string) => {
-      const response = await api.post(apiUrl(ApiEndpoints.barcode), {
-        barcode
-      });
-      const data = response?.data ?? {};
+      const data = await postQuickCountBarcode(barcode);
+
+      if (data.error) {
+        setScanError(data.error);
+        return;
+      }
 
       if (data.order_ref) {
         applyOrderRef(data.order_ref);
@@ -159,7 +148,7 @@ export default function QuickCount() {
 
       setScanError(t`No match found for barcode`);
     },
-    [applyLocationPk, applyOrderRef, applyPartFromApi]
+    [applyLocationPk, applyOrderRef, applyPartFromApi, part]
   );
 
   const handleBarcode = useCallback(
@@ -220,10 +209,7 @@ export default function QuickCount() {
 
       try {
         for (const barcode of apiCandidates) {
-          const response = await api.post(apiUrl(ApiEndpoints.barcode), {
-            barcode
-          });
-          const data = response?.data ?? {};
+          const data = await postQuickCountBarcode(barcode);
           if (data.part?.pk) {
             applyPartFromApi(data.part);
           } else if (data.stocklocation?.pk) {
@@ -422,12 +408,17 @@ export default function QuickCount() {
                 </Stack>
               </Group>
 
-              <StandaloneField
-                key={`qc-location-${locationPk ?? 'none'}`}
-                fieldName='location'
-                fieldDefinition={locationFieldDef}
-                defaultValue={locationPk ?? undefined}
+              <QuickCountLocationField
+                locationPk={locationPk}
+                locationFieldKey={locationFieldKey}
+                onLocationResolved={applyLocationPk}
+                onLocationScanError={setLocationScanError}
               />
+              {locationScanError && (
+                <Alert color='red' title={t`Location`}>
+                  {locationScanError}
+                </Alert>
+              )}
 
               <TextInput
                 ref={orderRefInputRef}

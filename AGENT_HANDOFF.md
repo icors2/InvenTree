@@ -213,6 +213,7 @@ POST `{"barcode": "<scan>"}` to `/api/barcode/scan/` (same as other barcode plug
 
 - **Part placard** (barcode equals a Part **IPN**, case-insensitive, trimmed): response includes a normal `part` object (same shape as other part matches) so clients can navigate to the part.
 - **Order placard** (matches the order regex): response includes `order_ref` (full barcode string), `match_type: "order_ref"`, and `success`. There is no `part` / `stockitem` key.
+- **Location label** (trimmed scan equals a `StockLocation.name`, case-insensitive, unique): response includes a normal `stocklocation` object (same shape as other location matches). Ambiguous name matches return an `error`.
 
 Example order scan response fields:
 

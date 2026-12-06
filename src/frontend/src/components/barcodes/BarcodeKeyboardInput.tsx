@@ -15,7 +15,11 @@ const BarcodeControlKeys: Record<string, string> = {
 
 export default function BarcodeKeyboardInput({
   onScan,
-  actionText = t`Scan`
+  actionText = t`Scan`,
+  processing,
+  ariaLabel = 'barcode-scan-keyboard-input',
+  autoFocus = true,
+  showSubmitButton = true
 }: Readonly<BarcodeInputProps>) {
   const [text, setText] = useState<string>('');
 
@@ -33,9 +37,10 @@ export default function BarcodeKeyboardInput({
     <Stack gap='sm'>
       <FocusTrap active>
         <TextInput
-          data-autofocus
-          aria-label='barcode-scan-keyboard-input'
+          {...(autoFocus ? { 'data-autofocus': true } : {})}
+          aria-label={ariaLabel}
           value={text}
+          disabled={processing}
           onChange={(event) => {
             setText(event.currentTarget?.value);
           }}
@@ -65,9 +70,16 @@ export default function BarcodeKeyboardInput({
           w='100%'
         />
       </FocusTrap>
-      <Button fullWidth disabled={!text} onClick={() => onTextScan(text)}>
-        {actionText}
-      </Button>
+      {showSubmitButton && (
+        <Button
+          fullWidth
+          disabled={!text || processing}
+          loading={processing}
+          onClick={() => onTextScan(text)}
+        >
+          {actionText}
+        </Button>
+      )}
     </Stack>
   );
 }
