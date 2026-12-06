@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { api } from '../App';
+import { appendSnapClientMeta } from '../components/quickcount/quickCountSnapClientMeta';
 
 export type PlacardOcrQtyResult = {
   qty?: number;
@@ -18,6 +19,7 @@ export async function postPlacardOcrQty(
     image,
     image instanceof File ? image.name : 'placard.jpg'
   );
+  appendSnapClientMeta(form);
 
   try {
     const response = await api.post(SHOPFLOOR_PLACARD_OCR_URL, form, {

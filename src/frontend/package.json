@@ -42,7 +42,8 @@
         "check-quickcount-i18n": "node scripts/check-lingui-quickcount.mjs",
         "test:quickcount-payload": "node scripts/quickCountApiPayload.test.mjs",
         "test:quickcount-videoframe": "node scripts/quickCountVideoFrame.test.mjs",
-        "test:quickcount-snap-repro": "node scripts/quickCountSnapRepro.mjs"
+        "test:quickcount-snap-repro": "node scripts/quickCountSnapRepro.mjs",
+        "test:quickcount-snap-client-meta": "node scripts/quickCountSnapClientMeta.test.mjs"
     },
     "dependencies": {
         "@codemirror/autocomplete": "^6.20.1",

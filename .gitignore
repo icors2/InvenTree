@@ -28,6 +28,10 @@ var/
 *.egg
 *.DS_Store
 
+# Quick Count opt-in server snap debug captures (real device photos; never commit)
+inventree-snap-debug/
+**/snap-debug-captures/
+
 # Django stuff:
 *.log
 local_settings.py

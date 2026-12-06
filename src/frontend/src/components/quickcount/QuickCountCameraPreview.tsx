@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import { preferPreviewCanvasSnap } from './quickCountCaptureEnv';
+import { mergeQuickCountSnapClientMeta } from './quickCountSnapClientMeta';
 import { type SnapCapturePath, logSnapDebug } from './quickCountSnapDebug';
 import {
   captureVideoFrameJpeg,
@@ -267,13 +268,21 @@ export const QuickCountCameraPreview = forwardRef<
           SNAP_JPEG_QUALITY
         );
         if (canvasBlob) {
-          logSnapDebug('take_snap_ok', {
+          const snapTrack = streamRef.current?.getVideoTracks()[0];
+          const settings = snapTrack?.getSettings();
+          const snapMeta = {
             path,
             bytes: canvasBlob.size,
-            width: video.videoWidth,
-            height: video.videoHeight,
+            captureWidth: video.videoWidth,
+            captureHeight: video.videoHeight,
+            videoWidth: video.videoWidth,
+            videoHeight: video.videoHeight,
+            trackWidth: settings?.width,
+            trackHeight: settings?.height,
             currentTime: video.currentTime
-          });
+          };
+          logSnapDebug('take_snap_ok', snapMeta);
+          mergeQuickCountSnapClientMeta(snapMeta);
         } else {
           logSnapDebug('take_snap_failed', { path });
         }
