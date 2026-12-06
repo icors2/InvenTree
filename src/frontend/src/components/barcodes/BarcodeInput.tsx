@@ -41,6 +41,8 @@ export type BarcodeInputProps = {
   collectWindowMs?: number;
   /** Wider scan region and 1D symbologies for shop-floor placards (iPad Safari). */
   placardScanMode?: boolean;
+  /** JPEG still frame for server-side placard QTY OCR while the camera is open. */
+  onPlacardOcrFrame?: (frame: Blob) => void;
 };
 
 export function BarcodeInput({
@@ -55,7 +57,8 @@ export function BarcodeInput({
   actionText = t`Scan`,
   resetKey,
   collectWindowMs,
-  placardScanMode
+  placardScanMode,
+  onPlacardOcrFrame
 }: Readonly<BarcodeInputProps>) {
   const globalSettings = useGlobalSettingsState();
 
@@ -115,6 +118,7 @@ export function BarcodeInput({
             onMultiScan={onMultiScan}
             collectWindowMs={collectWindowMs}
             placardScanMode={placardScanMode}
+            onPlacardOcrFrame={onPlacardOcrFrame}
           />
         );
       case 'scanner':
@@ -136,7 +140,10 @@ export function BarcodeInput({
     onMultiScan,
     onScanBarcode,
     processing,
-    showSubmitButton
+    showSubmitButton,
+    onPlacardOcrFrame,
+    collectWindowMs,
+    placardScanMode
   ]);
 
   return (

@@ -1,15 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import {
-  Alert,
-  Button,
-  Card,
-  Group,
-  NumberInput,
-  Stack,
-  Text,
-  Title
-} from '@mantine/core';
+import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -29,7 +20,9 @@ import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
 import { QuickCountOrderRefField } from '../../components/quickcount/QuickCountOrderRefField';
+import { QuickCountQuantityField } from '../../components/quickcount/QuickCountQuantityField';
 import { showApiErrorMessage } from '../../functions/notifications';
+import { useQuickCountPlacardOcr } from '../../hooks/UseQuickCountPlacardOcr';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
 import {
   type QuickCountPart,
@@ -74,6 +67,7 @@ export default function QuickCount() {
   });
   const [orderRef, setOrderRef] = useState('');
   const [quantity, setQuantity] = useState<number | ''>(1);
+  const [quantityOcrHighlight, setQuantityOcrHighlight] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | undefined>();
   const [committing, setCommitting] = useState(false);
@@ -89,6 +83,24 @@ export default function QuickCount() {
   const focusQuantity = useCallback(() => {
     window.setTimeout(() => quantityInputRef.current?.focus(), 50);
   }, []);
+
+  const applyQuantityFromOcr = useCallback(
+    (qty: number) => {
+      setQuantity(qty);
+      setQuantityOcrHighlight(true);
+      focusQuantity();
+    },
+    [focusQuantity]
+  );
+
+  const { runOcrOnImage } = useQuickCountPlacardOcr(applyQuantityFromOcr);
+
+  const handlePlacardOcrFrame = useCallback(
+    (frame: Blob) => {
+      void runOcrOnImage(frame);
+    },
+    [runOcrOnImage]
+  );
 
   const applyPartFromApi = useCallback((partPayload: QuickCountPart) => {
     setPart({
@@ -172,6 +184,7 @@ export default function QuickCount() {
     setPart(null);
     setOrderRef('');
     setQuantity(1);
+    setQuantityOcrHighlight(false);
     setScanError(undefined);
     setScanResetKey((key) => key + 1);
   }, []);
@@ -315,6 +328,7 @@ export default function QuickCount() {
               actionText={t`Scan`}
               collectWindowMs={PLACARD_CAMERA_COLLECT_MS}
               placardScanMode
+              onPlacardOcrFrame={handlePlacardOcrFrame}
             />
           </Stack>
         </Card>
@@ -365,20 +379,16 @@ export default function QuickCount() {
                 orderInputRef={orderRefInputRef}
               />
 
-              <NumberInput
-                ref={quantityInputRef}
-                label={t`Quantity`}
-                min={0}
-                decimalScale={5}
-                value={quantity}
-                onChange={(value) => {
-                  if (value === '' || value === undefined) {
-                    setQuantity('');
-                    return;
-                  }
-                  setQuantity(
-                    typeof value === 'number' ? value : Number(value)
-                  );
+              <QuickCountQuantityField
+                quantity={quantity}
+                quantityInputRef={quantityInputRef}
+                quantityOcrHighlight={quantityOcrHighlight}
+                onQuantityChange={(value) => {
+                  setQuantityOcrHighlight(false);
+                  setQuantity(value);
+                }}
+                onPhotoSelected={(file) => {
+                  void runOcrOnImage(file);
                 }}
               />
 

@@ -25,6 +25,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import Expand from '../items/Expand';
 import type { BarcodeInputProps } from './BarcodeInput';
+import { capturePlacardCameraFrame } from './placardFrameCapture';
 
 /*
  * Native browser barcode detection (Shape Detection API).
@@ -91,11 +92,15 @@ function getNativeDetector(): NativeBarcodeDetector | null {
   }
 }
 
+const PLACARD_OCR_MAX_ATTEMPTS = 3;
+const PLACARD_OCR_START_DELAY_MS = 1500;
+
 export default function BarcodeCameraInput({
   onScan,
   onMultiScan,
   collectWindowMs = 0,
-  placardScanMode = false
+  placardScanMode = false,
+  onPlacardOcrFrame
 }: Readonly<BarcodeInputProps>) {
   const nativeDetectorRef = useRef<NativeBarcodeDetector | null>(null);
   const [useNative, setUseNative] = useState(false);
@@ -119,6 +124,8 @@ export default function BarcodeCameraInput({
   const lastValueRef = useRef<string>('');
   const collectPendingRef = useRef<Set<string>>(new Set());
   const collectTimerRef = useRef<number | null>(null);
+  const placardOcrAttemptsRef = useRef(0);
+  const placardOcrStartTimerRef = useRef<number | null>(null);
 
   // Legacy software scanner (fallback only)
   const legacyScannerRef = useRef<Html5Qrcode | null>(null);
@@ -171,8 +178,38 @@ export default function BarcodeCameraInput({
       if (collectTimerRef.current !== null) {
         window.clearTimeout(collectTimerRef.current);
       }
+      if (placardOcrStartTimerRef.current !== null) {
+        window.clearTimeout(placardOcrStartTimerRef.current);
+      }
     };
   }, []);
+
+  async function capturePlacardOcrFrame() {
+    if (!placardScanMode || !onPlacardOcrFrame) {
+      return;
+    }
+    if (placardOcrAttemptsRef.current >= PLACARD_OCR_MAX_ATTEMPTS) {
+      return;
+    }
+    placardOcrAttemptsRef.current += 1;
+    const blob = await capturePlacardCameraFrame(videoRef.current);
+    if (blob) {
+      onPlacardOcrFrame(blob);
+    }
+  }
+
+  function schedulePlacardOcrCapture() {
+    if (!placardScanMode || !onPlacardOcrFrame) {
+      return;
+    }
+    if (placardOcrStartTimerRef.current !== null) {
+      window.clearTimeout(placardOcrStartTimerRef.current);
+    }
+    placardOcrStartTimerRef.current = window.setTimeout(() => {
+      placardOcrStartTimerRef.current = null;
+      void capturePlacardOcrFrame();
+    }, PLACARD_OCR_START_DELAY_MS);
+  }
 
   // Set camera value from saved id
   useEffect(() => {
@@ -207,6 +244,9 @@ export default function BarcodeCameraInput({
     const values = [...collectPendingRef.current];
     collectPendingRef.current.clear();
     collectTimerRef.current = null;
+    if (placardScanMode) {
+      void capturePlacardOcrFrame();
+    }
     if (values.length === 0) {
       return;
     }
@@ -282,6 +322,8 @@ export default function BarcodeCameraInput({
 
       setScanningEnabled(true);
       setTorchOn(false);
+      placardOcrAttemptsRef.current = 0;
+      schedulePlacardOcrCapture();
       startNativeDetectLoop();
     } catch (err) {
       showNotification({
@@ -306,6 +348,10 @@ export default function BarcodeCameraInput({
     setScanningEnabled(false);
     setTorchOn(false);
     setTorchSupported(false);
+    if (placardOcrStartTimerRef.current !== null) {
+      window.clearTimeout(placardOcrStartTimerRef.current);
+      placardOcrStartTimerRef.current = null;
+    }
   }
 
   function startNativeDetectLoop() {
@@ -404,6 +450,8 @@ export default function BarcodeCameraInput({
           });
         });
       setScanningEnabled(true);
+      placardOcrAttemptsRef.current = 0;
+      schedulePlacardOcrCapture();
     }
   }
 
@@ -419,6 +467,10 @@ export default function BarcodeCameraInput({
         });
       });
       setScanningEnabled(false);
+      if (placardOcrStartTimerRef.current !== null) {
+        window.clearTimeout(placardOcrStartTimerRef.current);
+        placardOcrStartTimerRef.current = null;
+      }
     }
   }
 
