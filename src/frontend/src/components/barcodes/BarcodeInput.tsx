@@ -21,6 +21,8 @@ import BarcodeKeyboardInput from './BarcodeKeyboardInput';
 
 export type BarcodeInputProps = {
   onScan: (barcode: string) => void;
+  /** When the camera detects multiple codes in one frame, receive them together. */
+  onMultiScan?: (barcodes: string[]) => void;
   processing?: boolean;
   error?: string;
   label?: string;
@@ -30,6 +32,7 @@ export type BarcodeInputProps = {
 
 export function BarcodeInput({
   onScan,
+  onMultiScan,
   error,
   processing,
   label = t`Barcode`,
@@ -88,12 +91,17 @@ export function BarcodeInput({
   const scannerInput = useMemo(() => {
     switch (inputType) {
       case 'camera':
-        return <BarcodeCameraInput onScan={onScanBarcode} />;
+        return (
+          <BarcodeCameraInput
+            onScan={onScanBarcode}
+            onMultiScan={onMultiScan}
+          />
+        );
       case 'scanner':
       default:
         return <BarcodeKeyboardInput onScan={onScanBarcode} />;
     }
-  }, [inputType, onScan]);
+  }, [inputType, onMultiScan, onScanBarcode]);
 
   return (
     <Box>

@@ -10,6 +10,7 @@ import LanguageSelectDashboardWidget from './widgets/LanguageSelectWidget';
 import NewsWidget from './widgets/NewsWidget';
 import QueryCountDashboardWidget from './widgets/QueryCountDashboardWidget';
 import QueryDashboardWidget from './widgets/QueryDashboardWidget';
+import QuickCountDashboardWidget from './widgets/QuickCountDashboardWidget';
 import StocktakeDashboardWidget from './widgets/StocktakeDashboardWidget';
 
 /**
@@ -245,7 +246,8 @@ function BuiltinSettingsWidgets(): DashboardWidgetProps[] {
 }
 
 function BuiltinActionWidgets(): DashboardWidgetProps[] {
-  return [StocktakeDashboardWidget()];
+  const quickCount = QuickCountDashboardWidget();
+  return [...(quickCount ? [quickCount] : []), StocktakeDashboardWidget()];
 }
 
 /**

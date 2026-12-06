@@ -76,7 +76,8 @@ function getNativeDetector(): NativeBarcodeDetector | null {
 }
 
 export default function BarcodeCameraInput({
-  onScan
+  onScan,
+  onMultiScan
 }: Readonly<BarcodeInputProps>) {
   const nativeDetectorRef = useRef<NativeBarcodeDetector | null>(null);
   const [useNative, setUseNative] = useState(false);
@@ -249,10 +250,17 @@ export default function BarcodeCameraInput({
     try {
       const results = await detector.detect(video);
       if (results?.length) {
-        for (const result of results) {
-          if (result?.rawValue) {
-            handleScanResult(result.rawValue);
-          }
+        const values = results
+          .map((result) => result?.rawValue)
+          .filter((value): value is string => !!value);
+        if (values.length > 1 && onMultiScan) {
+          const unique = [...new Set(values)];
+          lastValueRef.current = unique.join('|');
+          onMultiScan(unique);
+          return;
+        }
+        for (const value of values) {
+          handleScanResult(value);
         }
       }
     } catch {

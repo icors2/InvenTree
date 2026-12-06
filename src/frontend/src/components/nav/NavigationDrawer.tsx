@@ -118,6 +118,16 @@ function DrawerContent({ closeFunc }: Readonly<{ closeFunc?: () => void }>) {
   const menuItemsAction: MenuLinkItem[] = useMemo(() => {
     return [
       {
+        id: 'quick-count',
+        title: t`Quick Count`,
+        link: '/stock/quick-count',
+        icon: 'stock',
+        hidden:
+          !user.hasViewPermission(ModelType.part) ||
+          !user.hasViewPermission(ModelType.stockitem) ||
+          !user.hasViewPermission(ModelType.stocklocation)
+      },
+      {
         id: 'barcode',
         title: t`Scan Barcode`,
         link: '/scan',
