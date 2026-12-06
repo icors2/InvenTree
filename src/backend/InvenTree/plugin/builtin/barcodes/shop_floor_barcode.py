@@ -20,7 +20,7 @@ from django.views import View
 import structlog
 
 from part.models import Part
-from plugin import InvenTreePlugin
+from plugin import InvenTreePlugin, registry
 from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
@@ -153,6 +153,72 @@ class ShopFloorBarcodePlacardOcrView(View):
         return JsonResponse(payload)
 
 
+class ShopFloorBarcodeReadPlacardView(View):
+    """POST a placard still; decode barcodes (zxing-cpp) and QTY (Tesseract)."""
+
+    http_method_names = ['post']
+
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Require a logged-in session for placard still uploads."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        """Process image in memory and return routed placard fields."""
+        if not request.user.is_authenticated:
+            return JsonResponse({}, status=401)
+
+        if not check_user_permission(request.user, StockItem, 'view'):
+            return JsonResponse({}, status=403)
+
+        upload = request.FILES.get('image')
+        if not upload:
+            return JsonResponse({})
+
+        from plugin.builtin.barcodes.placard_read import (
+            MAX_IMAGE_BYTES,
+            read_placard_still,
+        )
+
+        data = upload.read(MAX_IMAGE_BYTES)
+
+        order_regex = DEFAULT_ORDER_REF_REGEX
+        plugin = registry.get_plugin('shopfloorbarcode')
+        if plugin is not None:
+            order_regex = str(
+                plugin.get_setting(
+                    'ORDER_REF_REGEX', backup_value=DEFAULT_ORDER_REF_REGEX
+                )
+            )
+
+        expect = (request.POST.get('expect') or '').strip().lower() or None
+        crop_retry = (request.POST.get('crop_retry') or '').lower() in (
+            '1',
+            'true',
+            'yes',
+        )
+        crop = None
+        try:
+            crop = {
+                'left': float(request.POST.get('crop_left', 0)),
+                'top': float(request.POST.get('crop_top', 0)),
+                'right': float(request.POST.get('crop_right', 1)),
+                'bottom': float(request.POST.get('crop_bottom', 1)),
+            }
+        except (TypeError, ValueError):
+            crop = None
+
+        payload = read_placard_still(
+            data,
+            request.user,
+            order_regex,
+            crop=crop,
+            expect=expect,
+            crop_retry=crop_retry,
+        )
+        return JsonResponse(payload)
+
+
 class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePlugin):
     """Barcode plugin for shop-floor placard part IPNs and order references."""
 
@@ -163,7 +229,7 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
         'Match part IPN barcodes, stock location name labels, and '
         'manufacturing/sales order line references from shop floor placards'
     )
-    VERSION = '1.1.0'
+    VERSION = '1.2.0'
     AUTHOR = _("Chris O'Neal InvenTree fork")
 
     # After internal InvenTree barcodes, before supplier-specific plugins.
@@ -233,5 +299,10 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
     def setup_urls(self):
         """Custom endpoints for shop-floor Quick Count."""
         return [
-            path('ocr-qty/', ShopFloorBarcodePlacardOcrView.as_view(), name='ocr-qty')
+            path('ocr-qty/', ShopFloorBarcodePlacardOcrView.as_view(), name='ocr-qty'),
+            path(
+                'read-placard/',
+                ShopFloorBarcodeReadPlacardView.as_view(),
+                name='read-placard',
+            ),
         ]

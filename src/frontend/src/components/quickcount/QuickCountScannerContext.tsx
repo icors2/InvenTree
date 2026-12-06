@@ -5,21 +5,24 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef
+  useRef,
+  useState
 } from 'react';
 
 export type QuickCountScanTarget = 'placard' | 'location' | 'order' | 'qty';
 
 export type QuickCountScannerContextValue = {
   scanTarget: QuickCountScanTarget;
-  requestTargetScan: (target: QuickCountScanTarget) => void;
+  snapRequestId: number;
+  requestFieldSnap: (target: QuickCountScanTarget) => void;
   clearTargetScan: () => void;
   scannerSectionRef: RefObject<HTMLDivElement | null>;
   scrollToScanner: () => void;
   cameraAvailable: boolean;
   setCameraAvailable: (available: boolean) => void;
-  /** Hidden file OCR when camera unsupported */
-  triggerQtyPhotoFallback: () => void;
+  /** iPad native camera file capture when getUserMedia is unavailable */
+  triggerPhotoFallback: (target: QuickCountScanTarget) => void;
+  fileSnapRequestId: number;
 };
 
 const QuickCountScannerContext = createContext<
@@ -31,17 +34,17 @@ export function QuickCountScannerProvider({
   scanTarget,
   setScanTarget,
   cameraAvailable,
-  setCameraAvailable,
-  onQtyPhotoFallback
+  setCameraAvailable
 }: Readonly<{
   children: ReactNode;
   scanTarget: QuickCountScanTarget;
   setScanTarget: (target: QuickCountScanTarget) => void;
   cameraAvailable: boolean;
   setCameraAvailable: (available: boolean) => void;
-  onQtyPhotoFallback: () => void;
 }>) {
   const scannerSectionRef = useRef<HTMLDivElement>(null);
+  const [snapRequestId, setSnapRequestId] = useState(0);
+  const [fileSnapRequestId, setFileSnapRequestId] = useState(0);
 
   const scrollToScanner = useCallback(() => {
     scannerSectionRef.current?.scrollIntoView({
@@ -50,10 +53,11 @@ export function QuickCountScannerProvider({
     });
   }, []);
 
-  const requestTargetScan = useCallback(
+  const requestFieldSnap = useCallback(
     (target: QuickCountScanTarget) => {
       setScanTarget(target);
       scrollToScanner();
+      setSnapRequestId((id) => id + 1);
     },
     [scrollToScanner, setScanTarget]
   );
@@ -62,24 +66,37 @@ export function QuickCountScannerProvider({
     setScanTarget('placard');
   }, [setScanTarget]);
 
+  const triggerPhotoFallback = useCallback(
+    (target: QuickCountScanTarget) => {
+      setScanTarget(target);
+      scrollToScanner();
+      setFileSnapRequestId((id) => id + 1);
+    },
+    [scrollToScanner, setScanTarget]
+  );
+
   const value = useMemo(
     (): QuickCountScannerContextValue => ({
       scanTarget,
-      requestTargetScan,
+      snapRequestId,
+      requestFieldSnap,
       clearTargetScan,
       scannerSectionRef,
       scrollToScanner,
       cameraAvailable,
       setCameraAvailable,
-      triggerQtyPhotoFallback: onQtyPhotoFallback
+      triggerPhotoFallback,
+      fileSnapRequestId
     }),
     [
       scanTarget,
-      requestTargetScan,
+      snapRequestId,
+      requestFieldSnap,
       clearTargetScan,
       cameraAvailable,
       setCameraAvailable,
-      onQtyPhotoFallback
+      triggerPhotoFallback,
+      fileSnapRequestId
     ]
   );
 

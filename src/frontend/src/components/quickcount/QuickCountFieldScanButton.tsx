@@ -11,7 +11,7 @@ export function QuickCountFieldScanButton({
   target: QuickCountScanTarget;
   label: string;
 }>) {
-  const { requestTargetScan, cameraAvailable, triggerQtyPhotoFallback } =
+  const { requestFieldSnap, cameraAvailable, triggerPhotoFallback } =
     useQuickCountScanner();
 
   return (
@@ -20,11 +20,11 @@ export function QuickCountFieldScanButton({
         variant='light'
         aria-label={label}
         onClick={() => {
-          if (target === 'qty' && !cameraAvailable) {
-            triggerQtyPhotoFallback();
+          if (!cameraAvailable) {
+            triggerPhotoFallback(target);
             return;
           }
-          requestTargetScan(target);
+          requestFieldSnap(target);
         }}
       >
         <IconQrcode size={18} />
