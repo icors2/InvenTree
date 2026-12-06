@@ -4,15 +4,16 @@ import {
   preferLongerOrderRef,
   sanitizeScannedBarcode
 } from '@lib/functions/shopFloorBarcode';
-import { ModelType, UserRoles } from '@lib/index';
+import { ApiEndpoints, ModelType, UserRoles, apiUrl } from '@lib/index';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { api } from '../../App';
 import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
@@ -24,6 +25,7 @@ import {
   useQuickCountScanner
 } from '../../components/quickcount/QuickCountScannerContext';
 import { QuickCountSharedScanner } from '../../components/quickcount/QuickCountSharedScanner';
+import { QuickCountSnapDebugPanel } from '../../components/quickcount/QuickCountSnapDebugPanel';
 import { showApiErrorMessage } from '../../functions/notifications';
 import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
@@ -32,6 +34,12 @@ import {
   quickCountAddStock,
   quickCountSubtractStock
 } from '../../hooks/UseQuickCountStock';
+import { QuickCountInsufficientStockError } from '../../hooks/quickCountSubtractPlan';
+import {
+  readQuickCountSession,
+  sessionSnapshotHasWorkbenchData,
+  usePersistQuickCountSession
+} from '../../hooks/useQuickCountSessionStorage';
 import { useScanBurstBuffer } from '../../hooks/useScanBurstBuffer';
 import { useUserState } from '../../states/UserState';
 
@@ -43,25 +51,44 @@ function QuickCountWorkbench() {
   const navigate = useNavigate();
   const { clearTargetScan } = useQuickCountScanner();
 
-  const [part, setPart] = useState<QuickCountPart | null>(null);
+  const sessionSeed = useMemo(() => readQuickCountSession(), []);
+  const [restoredFromReload, setRestoredFromReload] = useState(() =>
+    sessionSeed ? sessionSnapshotHasWorkbenchData(sessionSeed) : false
+  );
+
+  const [part, setPart] = useState<QuickCountPart | null>(
+    () => sessionSeed?.part ?? null
+  );
   const [locationPk, setLocationPk] = useLocalStorage<number | null>({
     key: 'quick-count-last-location',
-    defaultValue: null
+    defaultValue: sessionSeed?.locationPk ?? null
   });
-  const [orderRef, setOrderRef] = useState('');
-  const [quantity, setQuantity] = useState<number | ''>(1);
+  const [orderRef, setOrderRef] = useState(() => sessionSeed?.orderRef ?? '');
+  const [quantity, setQuantity] = useState<number | ''>(
+    () => sessionSeed?.quantity ?? 1
+  );
   const [quantityOcrHighlight, setQuantityOcrHighlight] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | undefined>();
   const [committing, setCommitting] = useState(false);
-  const [scanResetKey, setScanResetKey] = useState(0);
-  const [locationFieldKey, setLocationFieldKey] = useState(0);
+  const [placardClearKey, setPlacardClearKey] = useState(0);
+  const [locationFieldKey, setLocationFieldKey] = useState(() =>
+    sessionSeed?.locationPk ? 1 : 0
+  );
+  const [locationName, setLocationName] = useState('');
   const [locationScanError, setLocationScanError] = useState<
     string | undefined
   >();
 
   const orderRefInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
+
+  usePersistQuickCountSession({
+    part,
+    locationPk,
+    orderRef,
+    quantity
+  });
 
   const hasQty = typeof quantity === 'number' && quantity > 0;
   const hasOrder = Boolean(orderRef.trim());
@@ -92,14 +119,37 @@ function QuickCountWorkbench() {
   }, []);
 
   const applyLocationPk = useCallback(
-    (pk: number) => {
+    (pk: number, name?: string) => {
       setLocationPk(pk);
       setLocationFieldKey((key) => key + 1);
       setLocationScanError(undefined);
+      if (name) {
+        setLocationName(name);
+      }
       window.setTimeout(() => orderRefInputRef.current?.focus(), 50);
     },
     [setLocationPk]
   );
+
+  useEffect(() => {
+    if (!locationPk) {
+      setLocationName('');
+      return;
+    }
+    void (async () => {
+      try {
+        const rsp = await api.get(
+          apiUrl(ApiEndpoints.stock_location_list, locationPk)
+        );
+        const name = rsp.data?.name;
+        if (typeof name === 'string') {
+          setLocationName(name);
+        }
+      } catch {
+        // label optional for toast
+      }
+    })();
+  }, [locationPk]);
 
   const applyOrderRef = useCallback(
     (value: string) => {
@@ -167,7 +217,7 @@ function QuickCountWorkbench() {
         applyPartFromApi(result.part);
       }
       if (fillLocation && result.stocklocation?.pk) {
-        applyLocationPk(result.stocklocation.pk);
+        applyLocationPk(result.stocklocation.pk, result.stocklocation.name);
       }
       if (fillOrder && result.order_ref) {
         applyOrderRef(result.order_ref);
@@ -179,13 +229,13 @@ function QuickCountWorkbench() {
     [applyLocationPk, applyOrderRef, applyPartFromApi, applyQuantityFromOcr]
   );
 
-  const resetForNextPart = useCallback(() => {
+  const prepareForNextPlacard = useCallback(() => {
     setPart(null);
     setOrderRef('');
     setQuantity(1);
     setQuantityOcrHighlight(false);
     setScanError(undefined);
-    setScanResetKey((key) => key + 1);
+    setPlacardClearKey((key) => key + 1);
   }, []);
 
   const validateForm = useCallback((): string | null => {
@@ -238,38 +288,61 @@ function QuickCountWorkbench() {
       setCommitting(true);
       hideNotification('quick-count-success');
 
+      const committedPart = part!;
+      const committedQty = Number(quantity);
+      const committedLocationLabel = locationName || String(locationPk ?? '');
+      const committedOrderRef = (
+        orderRefInputRef.current?.value ??
+        orderRef ??
+        ''
+      ).trim();
+
       try {
         const payload = {
-          partPk: part!.pk,
+          partPk: committedPart.pk,
           locationPk: locationPk!,
-          orderRef: orderRef.trim(),
-          quantity: Number(quantity)
+          orderRef: committedOrderRef,
+          quantity: committedQty
         };
 
+        const partLabel = committedPart.IPN || committedPart.name;
+        const toastLine =
+          mode === 'add'
+            ? t`+${committedQty} ${partLabel} at ${committedLocationLabel}`
+            : t`−${committedQty} ${partLabel} at ${committedLocationLabel}`;
+
         if (mode === 'add') {
-          const outcome = await quickCountAddStock(payload);
-          showNotification({
-            id: 'quick-count-success',
-            color: 'green',
-            title: t`Stock added`,
-            message:
-              outcome === 'added'
-                ? t`Quantity added to matching stock at this location`
-                : t`New stock item created`
-          });
+          await quickCountAddStock(payload);
         } else {
-          await quickCountSubtractStock(payload);
-          showNotification({
-            id: 'quick-count-success',
-            color: 'green',
-            title: t`Stock removed`,
-            message: t`Quantity removed from matching stock at this location`
-          });
+          const outcome = await quickCountSubtractStock(payload);
+          if (outcome.orderFallback && committedOrderRef) {
+            showNotification({
+              id: 'quick-count-mo-fallback',
+              color: 'orange',
+              title: t`MO/SO fallback`,
+              message: t`No (or not enough) stock for that MO/SO; quantity was taken from other items at this location (Kanban / mixed bin).`,
+              autoClose: 6000
+            });
+          }
         }
 
-        resetForNextPart();
+        showNotification({
+          id: 'quick-count-success',
+          color: 'green',
+          title: mode === 'add' ? t`Stock added` : t`Stock removed`,
+          message: toastLine,
+          autoClose: 4000
+        });
+
+        prepareForNextPlacard();
       } catch (error: any) {
-        if (error?.message === 'no_matching_stock') {
+        if (error instanceof QuickCountInsufficientStockError) {
+          showNotification({
+            color: 'red',
+            title: t`Not enough stock`,
+            message: t`Requested ${error.requested}, but only ${error.available} available at this location for this part.`
+          });
+        } else if (error?.message === 'no_matching_stock') {
           showNotification({
             color: 'red',
             title: t`No matching stock`,
@@ -286,7 +359,16 @@ function QuickCountWorkbench() {
         setCommitting(false);
       }
     },
-    [locationPk, orderRef, part, quantity, resetForNextPart, user, validateForm]
+    [
+      locationPk,
+      locationName,
+      orderRef,
+      part,
+      quantity,
+      prepareForNextPlacard,
+      user,
+      validateForm
+    ]
   );
 
   const canAdjustStock = user.hasChangeRole(UserRoles.stock);
@@ -302,10 +384,27 @@ function QuickCountWorkbench() {
         </Trans>
       </Text>
 
+      {restoredFromReload && (
+        <Alert
+          color='blue'
+          variant='light'
+          title={t`Restored after reload`}
+          withCloseButton
+          onClose={() => setRestoredFromReload(false)}
+        >
+          <Trans>
+            Safari reloaded this tab; your in-progress Quick Count fields were
+            restored from this session.
+          </Trans>
+        </Alert>
+      )}
+
+      <QuickCountSnapDebugPanel />
+
       <QuickCountSharedScanner
         processing={scanning}
         scanError={scanError}
-        scanResetKey={scanResetKey}
+        placardClearKey={placardClearKey}
         hasPart={Boolean(part)}
         hasLocation={hasLocation}
         hasOrder={hasOrder}
@@ -313,6 +412,22 @@ function QuickCountWorkbench() {
         onPlacardResult={applyReadPlacardResult}
         onWedgeScan={handleWedgeScan}
       />
+
+      <Card withBorder p='md'>
+        <Stack gap='md'>
+          <QuickCountLocationField
+            locationPk={locationPk}
+            locationFieldKey={locationFieldKey}
+            onLocationResolved={(pk) => applyLocationPk(pk)}
+            onLocationScanError={setLocationScanError}
+          />
+          {locationScanError && (
+            <Alert color='red' title={t`Location`}>
+              {locationScanError}
+            </Alert>
+          )}
+        </Stack>
+      </Card>
 
       {canCommit && !hasOrder && (
         <Alert color='orange' variant='light' title={t`MO/SO optional`}>
@@ -338,6 +453,7 @@ function QuickCountWorkbench() {
                   {part.IPN ?? ''}
                 </Text>
                 <Button
+                  type='button'
                   variant='subtle'
                   size='compact-xs'
                   leftSection={<IconPackage size={14} />}
@@ -349,18 +465,6 @@ function QuickCountWorkbench() {
                 </Button>
               </Stack>
             </Group>
-
-            <QuickCountLocationField
-              locationPk={locationPk}
-              locationFieldKey={locationFieldKey}
-              onLocationResolved={applyLocationPk}
-              onLocationScanError={setLocationScanError}
-            />
-            {locationScanError && (
-              <Alert color='red' title={t`Location`}>
-                {locationScanError}
-              </Alert>
-            )}
 
             <QuickCountOrderRefField
               orderRef={orderRef}
@@ -381,20 +485,28 @@ function QuickCountWorkbench() {
 
             <Group grow>
               <Button
+                type='button'
                 color='green'
                 leftSection={<IconPlus size={18} />}
                 loading={committing}
                 disabled={!canCreateStock || !canCommit}
-                onClick={() => commit('add')}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void commit('add');
+                }}
               >
                 <Trans>Add</Trans>
               </Button>
               <Button
+                type='button'
                 color='red'
                 leftSection={<IconMinus size={18} />}
                 loading={committing}
                 disabled={!canAdjustStock || !canCommit}
-                onClick={() => commit('subtract')}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void commit('subtract');
+                }}
               >
                 <Trans>Subtract</Trans>
               </Button>
