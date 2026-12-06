@@ -1,23 +1,20 @@
 import { t } from '@lingui/core/macro';
-import { Button, Group, NumberInput, Stack } from '@mantine/core';
-import { IconCamera } from '@tabler/icons-react';
-import { type RefObject, useRef } from 'react';
+import { Group, NumberInput, Stack } from '@mantine/core';
+import type { RefObject } from 'react';
+
+import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
 
 export function QuickCountQuantityField({
   quantity,
   quantityInputRef,
   quantityOcrHighlight,
-  onQuantityChange,
-  onPhotoSelected
+  onQuantityChange
 }: Readonly<{
   quantity: number | '';
   quantityInputRef: RefObject<HTMLInputElement | null>;
   quantityOcrHighlight: boolean;
   onQuantityChange: (value: number | '') => void;
-  onPhotoSelected: (file: File) => void;
 }>) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   return (
     <Stack gap='xs'>
       <Group align='flex-end' wrap='nowrap' gap='xs'>
@@ -47,26 +44,9 @@ export function QuickCountQuantityField({
             onQuantityChange(typeof value === 'number' ? value : Number(value));
           }}
         />
-        <Button
-          variant='light'
-          leftSection={<IconCamera size={18} />}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {t`Read qty from photo`}
-        </Button>
-        <input
-          ref={fileInputRef}
-          type='file'
-          accept='image/jpeg,image/png,image/*'
-          capture='environment'
-          hidden
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            if (file) {
-              onPhotoSelected(file);
-            }
-            event.currentTarget.value = '';
-          }}
+        <QuickCountFieldScanButton
+          target='qty'
+          label={t`Read quantity at top camera`}
         />
       </Group>
     </Stack>

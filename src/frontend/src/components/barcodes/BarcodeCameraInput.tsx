@@ -22,7 +22,13 @@ import {
   Html5Qrcode,
   Html5QrcodeSupportedFormats
 } from 'html5-qrcode';
-import { useEffect, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState
+} from 'react';
 import Expand from '../items/Expand';
 import type { BarcodeInputProps } from './BarcodeInput';
 import { capturePlacardCameraFrame } from './placardFrameCapture';
@@ -92,505 +98,575 @@ function getNativeDetector(): NativeBarcodeDetector | null {
   }
 }
 
-const PLACARD_OCR_MAX_ATTEMPTS = 3;
+const PLACARD_OCR_MAX_ATTEMPTS = 12;
 const PLACARD_OCR_START_DELAY_MS = 1500;
 
-export default function BarcodeCameraInput({
-  onScan,
-  onMultiScan,
-  collectWindowMs = 0,
-  placardScanMode = false,
-  onPlacardOcrFrame
-}: Readonly<BarcodeInputProps>) {
-  const nativeDetectorRef = useRef<NativeBarcodeDetector | null>(null);
-  const [useNative, setUseNative] = useState(false);
+export type BarcodeCameraHandle = {
+  captureOcrFrame: () => Promise<Blob | null>;
+};
 
-  const [camId, setCamId] = useLocalStorage<CameraDevice | null>({
-    key: 'camId',
-    defaultValue: null
-  });
-  const [cameras, setCameras] = useState<any[]>([]);
-  const [cameraValue, setCameraValue] = useState<string | null>(null);
-  const [scanningEnabled, setScanningEnabled] = useState<boolean>(false);
-  const [torchSupported, setTorchSupported] = useState<boolean>(false);
-  const [torchOn, setTorchOn] = useState<boolean>(false);
-  const [wasAutoPaused, setWasAutoPaused] = useState<boolean>(false);
-  const documentState = useDocumentVisibility();
+const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
+  function BarcodeCameraInput(
+    {
+      onScan,
+      onMultiScan,
+      collectWindowMs = 0,
+      placardScanMode = false,
+      onPlacardOcrFrame,
+      analysisActive = true,
+      autoStartCamera = false,
+      continuousBarcodeAccumulation = false,
+      deferPlacardOcrToParent = false,
+      sessionResetKey,
+      onCameraAvailabilityChange
+    },
+    ref
+  ) {
+    const nativeDetectorRef = useRef<NativeBarcodeDetector | null>(null);
+    const [useNative, setUseNative] = useState(false);
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const detectTimerRef = useRef<number | null>(null);
-  const detectingRef = useRef<boolean>(false);
-  const lastValueRef = useRef<string>('');
-  const collectPendingRef = useRef<Set<string>>(new Set());
-  const collectTimerRef = useRef<number | null>(null);
-  const placardOcrAttemptsRef = useRef(0);
-  const placardOcrStartTimerRef = useRef<number | null>(null);
+    const [camId, setCamId] = useLocalStorage<CameraDevice | null>({
+      key: 'camId',
+      defaultValue: null
+    });
+    const [cameras, setCameras] = useState<any[]>([]);
+    const [cameraValue, setCameraValue] = useState<string | null>(null);
+    const [scanningEnabled, setScanningEnabled] = useState<boolean>(false);
+    const [torchSupported, setTorchSupported] = useState<boolean>(false);
+    const [torchOn, setTorchOn] = useState<boolean>(false);
+    const [wasAutoPaused, setWasAutoPaused] = useState<boolean>(false);
+    const documentState = useDocumentVisibility();
 
-  // Legacy software scanner (fallback only)
-  const legacyScannerRef = useRef<Html5Qrcode | null>(null);
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+    const detectTimerRef = useRef<number | null>(null);
+    const detectingRef = useRef<boolean>(false);
+    const lastValueRef = useRef<string>('');
+    const collectPendingRef = useRef<Set<string>>(new Set());
+    const collectTimerRef = useRef<number | null>(null);
+    const placardOcrAttemptsRef = useRef(0);
+    const placardOcrStartTimerRef = useRef<number | null>(null);
+    const sessionBarcodeSetRef = useRef<Set<string>>(new Set());
+    const autoStartAttemptedRef = useRef(false);
 
-  // Detect native support + load camera list once
-  useEffect(() => {
-    const detector = getNativeDetector();
-    nativeDetectorRef.current = detector;
-    setUseNative(detector !== null);
+    useImperativeHandle(
+      ref,
+      () => ({
+        captureOcrFrame: () => capturePlacardCameraFrame(videoRef.current, true)
+      }),
+      []
+    );
 
-    if (!detector) {
-      legacyScannerRef.current = new Html5Qrcode(
-        'reader',
-        placardScanMode
-          ? {
-              formatsToSupport: PLACARD_BARCODE_FORMATS,
-              verbose: false
-            }
-          : undefined
-      );
+    useEffect(() => {
+      if (sessionResetKey) {
+        sessionBarcodeSetRef.current.clear();
+      }
+    }, [sessionResetKey]);
+
+    // Legacy software scanner (fallback only)
+    const legacyScannerRef = useRef<Html5Qrcode | null>(null);
+
+    // Detect native support + load camera list once
+    useEffect(() => {
+      const detector = getNativeDetector();
+      nativeDetectorRef.current = detector;
+      setUseNative(detector !== null);
+
+      if (!detector) {
+        legacyScannerRef.current = new Html5Qrcode(
+          'reader',
+          placardScanMode
+            ? {
+                formatsToSupport: PLACARD_BARCODE_FORMATS,
+                verbose: false
+              }
+            : undefined
+        );
+      }
+
+      Html5Qrcode.getCameras().then((cameraList) => {
+        // Some browsers (e.g. Firefox on Linux) can report the same physical
+        // camera more than once with an identical deviceId. Mantine's Select
+        // throws on duplicate option values, so de-duplicate by id here.
+        const devices = (cameraList ?? []).filter(
+          (device, index, list) =>
+            list.findIndex((other) => other.id === device.id) === index
+        );
+
+        if (devices.length) {
+          setCameras(devices);
+
+          // Auto-select a camera so the play button is immediately usable,
+          // preferring the rear/back camera (better autofocus + resolution).
+          if (!camId) {
+            const preferred =
+              devices.find((device) =>
+                /back|rear|environment|后置|后/i.test(device.label || '')
+              ) || devices[0];
+            setCamId(preferred);
+          }
+        }
+      });
+    }, [placardScanMode]);
+
+    useEffect(() => {
+      return () => {
+        if (collectTimerRef.current !== null) {
+          window.clearTimeout(collectTimerRef.current);
+        }
+        if (placardOcrStartTimerRef.current !== null) {
+          window.clearTimeout(placardOcrStartTimerRef.current);
+        }
+      };
+    }, []);
+
+    async function capturePlacardOcrFrame() {
+      if (deferPlacardOcrToParent || !placardScanMode || !onPlacardOcrFrame) {
+        return;
+      }
+      if (placardOcrAttemptsRef.current >= PLACARD_OCR_MAX_ATTEMPTS) {
+        return;
+      }
+      placardOcrAttemptsRef.current += 1;
+      const blob = await capturePlacardCameraFrame(videoRef.current);
+      if (blob) {
+        onPlacardOcrFrame(blob);
+      }
     }
 
-    Html5Qrcode.getCameras().then((cameraList) => {
-      // Some browsers (e.g. Firefox on Linux) can report the same physical
-      // camera more than once with an identical deviceId. Mantine's Select
-      // throws on duplicate option values, so de-duplicate by id here.
-      const devices = (cameraList ?? []).filter(
-        (device, index, list) =>
-          list.findIndex((other) => other.id === device.id) === index
-      );
-
-      if (devices.length) {
-        setCameras(devices);
-
-        // Auto-select a camera so the play button is immediately usable,
-        // preferring the rear/back camera (better autofocus + resolution).
-        if (!camId) {
-          const preferred =
-            devices.find((device) =>
-              /back|rear|environment|后置|后/i.test(device.label || '')
-            ) || devices[0];
-          setCamId(preferred);
-        }
-      }
-    });
-  }, [placardScanMode]);
-
-  useEffect(() => {
-    return () => {
-      if (collectTimerRef.current !== null) {
-        window.clearTimeout(collectTimerRef.current);
+    function schedulePlacardOcrCapture() {
+      if (deferPlacardOcrToParent || !placardScanMode || !onPlacardOcrFrame) {
+        return;
       }
       if (placardOcrStartTimerRef.current !== null) {
         window.clearTimeout(placardOcrStartTimerRef.current);
       }
-    };
-  }, []);
+      placardOcrStartTimerRef.current = window.setTimeout(() => {
+        placardOcrStartTimerRef.current = null;
+        void capturePlacardOcrFrame();
+      }, PLACARD_OCR_START_DELAY_MS);
+    }
 
-  async function capturePlacardOcrFrame() {
-    if (!placardScanMode || !onPlacardOcrFrame) {
-      return;
-    }
-    if (placardOcrAttemptsRef.current >= PLACARD_OCR_MAX_ATTEMPTS) {
-      return;
-    }
-    placardOcrAttemptsRef.current += 1;
-    const blob = await capturePlacardCameraFrame(videoRef.current);
-    if (blob) {
-      onPlacardOcrFrame(blob);
-    }
-  }
-
-  function schedulePlacardOcrCapture() {
-    if (!placardScanMode || !onPlacardOcrFrame) {
-      return;
-    }
-    if (placardOcrStartTimerRef.current !== null) {
-      window.clearTimeout(placardOcrStartTimerRef.current);
-    }
-    placardOcrStartTimerRef.current = window.setTimeout(() => {
-      placardOcrStartTimerRef.current = null;
-      void capturePlacardOcrFrame();
-    }, PLACARD_OCR_START_DELAY_MS);
-  }
-
-  // Set camera value from saved id
-  useEffect(() => {
-    if (camId) {
-      setCameraValue(camId.id);
-    }
-  }, [camId]);
-
-  // Cleanup native resources on unmount
-  useEffect(() => {
-    return () => {
-      if (detectTimerRef.current !== null) {
-        window.clearInterval(detectTimerRef.current);
+    // Set camera value from saved id
+    useEffect(() => {
+      if (camId) {
+        setCameraValue(camId.id);
       }
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-    };
-  }, []);
+    }, [camId]);
 
-  // Stop/start when leaving or reentering the page
-  useEffect(() => {
-    if (scanningEnabled && documentState === 'hidden') {
-      btnStopScanning();
-      setWasAutoPaused(true);
-    } else if (wasAutoPaused && documentState === 'visible') {
-      btnStartScanning();
-      setWasAutoPaused(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documentState]);
+    useEffect(() => {
+      if (
+        autoStartCamera &&
+        camId &&
+        !scanningEnabled &&
+        !autoStartAttemptedRef.current
+      ) {
+        autoStartAttemptedRef.current = true;
+        btnStartScanning();
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [autoStartCamera, camId]);
 
-  function flushCollectBuffer() {
-    const values = [...collectPendingRef.current];
-    collectPendingRef.current.clear();
-    collectTimerRef.current = null;
-    if (placardScanMode) {
-      void capturePlacardOcrFrame();
+    // Cleanup native resources on unmount
+    useEffect(() => {
+      return () => {
+        if (detectTimerRef.current !== null) {
+          window.clearInterval(detectTimerRef.current);
+        }
+        streamRef.current?.getTracks().forEach((track) => track.stop());
+      };
+    }, []);
+
+    // Stop/start when leaving or reentering the page
+    useEffect(() => {
+      if (scanningEnabled && documentState === 'hidden') {
+        btnStopScanning();
+        setWasAutoPaused(true);
+      } else if (wasAutoPaused && documentState === 'visible') {
+        btnStartScanning();
+        setWasAutoPaused(false);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [documentState]);
+
+    function flushCollectBuffer() {
+      const values = continuousBarcodeAccumulation
+        ? [...sessionBarcodeSetRef.current]
+        : [...collectPendingRef.current];
+      if (!continuousBarcodeAccumulation) {
+        collectPendingRef.current.clear();
+      }
+      collectTimerRef.current = null;
+      if (placardScanMode && !deferPlacardOcrToParent) {
+        void capturePlacardOcrFrame();
+      }
+      if (values.length === 0) {
+        return;
+      }
+      lastValueRef.current = values.join('|');
+      if (onMultiScan) {
+        onMultiScan(values);
+        return;
+      }
+      if (values.length === 1) {
+        onScan?.(values[0]);
+        return;
+      }
+      for (const value of values) {
+        onScan?.(value);
+      }
     }
-    if (values.length === 0) {
-      return;
-    }
-    lastValueRef.current = values.join('|');
-    if (onMultiScan) {
-      onMultiScan(values);
-      return;
-    }
-    if (values.length === 1) {
-      onScan?.(values[0]);
-      return;
-    }
-    for (const value of values) {
+
+    function ingestScanValue(value: string) {
+      if (!value || !analysisActive) {
+        return;
+      }
+
+      const windowMs = collectWindowMs > 0 ? collectWindowMs : 0;
+      if (continuousBarcodeAccumulation && windowMs > 0) {
+        sessionBarcodeSetRef.current.add(value);
+        if (collectTimerRef.current !== null) {
+          window.clearTimeout(collectTimerRef.current);
+        }
+        collectTimerRef.current = window.setTimeout(
+          flushCollectBuffer,
+          windowMs
+        );
+        return;
+      }
+      if (windowMs > 0) {
+        collectPendingRef.current.add(value);
+        if (collectTimerRef.current !== null) {
+          window.clearTimeout(collectTimerRef.current);
+        }
+        collectTimerRef.current = window.setTimeout(
+          flushCollectBuffer,
+          windowMs
+        );
+        return;
+      }
+
+      if (value === lastValueRef.current) {
+        return;
+      }
+      lastValueRef.current = value;
       onScan?.(value);
     }
-  }
 
-  function ingestScanValue(value: string) {
-    if (!value) {
-      return;
+    // Common result handling with optional placard accumulation window
+    function handleScanResult(value: string) {
+      ingestScanValue(value);
     }
 
-    const windowMs = collectWindowMs > 0 ? collectWindowMs : 0;
-    if (windowMs > 0) {
-      collectPendingRef.current.add(value);
-      if (collectTimerRef.current !== null) {
-        window.clearTimeout(collectTimerRef.current);
-      }
-      collectTimerRef.current = window.setTimeout(flushCollectBuffer, windowMs);
-      return;
-    }
+    // --- Native (BarcodeDetector) path ---
 
-    if (value === lastValueRef.current) {
-      return;
-    }
-    lastValueRef.current = value;
-    onScan?.(value);
-  }
+    async function startNativeScanning(device?: CameraDevice) {
+      const target = device ?? camId;
+      if (!target || !videoRef.current) return;
 
-  // Common result handling with optional placard accumulation window
-  function handleScanResult(value: string) {
-    ingestScanValue(value);
-  }
-
-  // --- Native (BarcodeDetector) path ---
-
-  async function startNativeScanning(device?: CameraDevice) {
-    const target = device ?? camId;
-    if (!target || !videoRef.current) return;
-
-    try {
-      const constraints: MediaStreamConstraints = {
-        video: {
-          ...(target.id ? { deviceId: { ideal: target.id } } : {}),
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
-        audio: false
-      };
-
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      streamRef.current = stream;
-      videoRef.current.srcObject = stream;
-      await videoRef.current.play();
-
-      const track = stream.getVideoTracks()[0];
-      if (track && typeof track.getCapabilities === 'function') {
-        const caps = track.getCapabilities() as MediaTrackCapabilities & {
-          torch?: boolean;
+      try {
+        const constraints: MediaStreamConstraints = {
+          video: {
+            ...(target.id ? { deviceId: { ideal: target.id } } : {}),
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
         };
-        setTorchSupported(!!caps.torch);
-      }
 
-      setScanningEnabled(true);
-      setTorchOn(false);
-      placardOcrAttemptsRef.current = 0;
-      schedulePlacardOcrCapture();
-      startNativeDetectLoop();
-    } catch (err) {
-      showNotification({
-        title: t`Error while scanning`,
-        message: String(err),
-        color: 'red',
-        icon: <IconX />
-      });
-    }
-  }
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        streamRef.current = stream;
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
 
-  function stopNativeScanning() {
-    if (detectTimerRef.current !== null) {
-      window.clearInterval(detectTimerRef.current);
-      detectTimerRef.current = null;
-    }
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setScanningEnabled(false);
-    setTorchOn(false);
-    setTorchSupported(false);
-    if (placardOcrStartTimerRef.current !== null) {
-      window.clearTimeout(placardOcrStartTimerRef.current);
-      placardOcrStartTimerRef.current = null;
-    }
-  }
-
-  function startNativeDetectLoop() {
-    if (detectTimerRef.current !== null) {
-      window.clearInterval(detectTimerRef.current);
-    }
-    detectTimerRef.current = window.setInterval(() => {
-      void detectOnce();
-    }, NATIVE_DETECT_INTERVAL_MS);
-  }
-
-  async function detectOnce() {
-    if (detectingRef.current) return;
-    const detector = nativeDetectorRef.current;
-    const video = videoRef.current;
-    if (!detector || !video || video.readyState < 2) return;
-
-    detectingRef.current = true;
-    try {
-      const results = await detector.detect(video);
-      if (results?.length) {
-        const values = results
-          .map((result) => result?.rawValue)
-          .filter((value): value is string => !!value);
-        for (const value of values) {
-          ingestScanValue(value);
+        const track = stream.getVideoTracks()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+          const caps = track.getCapabilities() as MediaTrackCapabilities & {
+            torch?: boolean;
+          };
+          setTorchSupported(!!caps.torch);
         }
-      }
-    } catch {
-      // Per-frame decode failures are expected (e.g. no code currently in view).
-    } finally {
-      detectingRef.current = false;
-    }
-  }
 
-  async function toggleTorch() {
-    const track = streamRef.current?.getVideoTracks()[0];
-    if (!track) return;
-    try {
-      await track.applyConstraints({
-        advanced: [{ torch: !torchOn }]
-      } as unknown as MediaTrackConstraints);
-      setTorchOn(!torchOn);
-    } catch {
-      showNotification({
-        title: t`Flashlight`,
-        message: t`Flashlight control is not supported on this device`,
-        color: 'yellow'
-      });
-    }
-  }
-
-  // --- Legacy (html5-qrcode) fallback path ---
-
-  function startLegacyScanning(device?: CameraDevice) {
-    const target = device ?? camId;
-    const scanner = legacyScannerRef.current;
-    if (target && scanner && !scanningEnabled) {
-      scanner
-        .start(
-          target.id,
-          {
-            fps: placardScanMode ? 15 : 10,
-            qrbox: placardScanMode
-              ? (width, height) => ({
-                  width: Math.min(Math.floor(width * 0.95), 920),
-                  height: Math.min(Math.floor(height * 0.45), 300)
-                })
-              : { width: 250, height: 250 },
-            aspectRatio: placardScanMode ? 1.777778 : 1.0
-          },
-          (decodedText) => {
-            if (collectWindowMs > 0) {
-              ingestScanValue(decodedText);
-              return;
-            }
-            scanner.pause();
-            handleScanResult(decodedText);
-            scanner.resume();
-          },
-          (errorMessage) => {
-            if (
-              errorMessage !=
-              'QR code parse error, error = NotFoundException: No MultiFormat Readers were able to detect the code.'
-            ) {
-              console.warn(`Code scan error = ${errorMessage}`);
-            }
-          }
-        )
-        .catch((err: string) => {
-          showNotification({
-            title: t`Error while scanning`,
-            message: err,
-            color: 'red',
-            icon: <IconX />
-          });
-        });
-      setScanningEnabled(true);
-      placardOcrAttemptsRef.current = 0;
-      schedulePlacardOcrCapture();
-    }
-  }
-
-  function stopLegacyScanning() {
-    const scanner = legacyScannerRef.current;
-    if (scanner && scanningEnabled) {
-      scanner.stop().catch((err: string) => {
+        setScanningEnabled(true);
+        setTorchOn(false);
+        placardOcrAttemptsRef.current = 0;
+        schedulePlacardOcrCapture();
+        onCameraAvailabilityChange?.(true);
+        startNativeDetectLoop();
+      } catch (err) {
+        onCameraAvailabilityChange?.(false);
         showNotification({
-          title: t`Error while stopping`,
-          message: err,
+          title: t`Error while scanning`,
+          message: String(err),
           color: 'red',
           icon: <IconX />
         });
-      });
+      }
+    }
+
+    function stopNativeScanning() {
+      if (detectTimerRef.current !== null) {
+        window.clearInterval(detectTimerRef.current);
+        detectTimerRef.current = null;
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
       setScanningEnabled(false);
+      setTorchOn(false);
+      setTorchSupported(false);
       if (placardOcrStartTimerRef.current !== null) {
         window.clearTimeout(placardOcrStartTimerRef.current);
         placardOcrStartTimerRef.current = null;
       }
     }
-  }
 
-  function btnStartScanning() {
-    if (useNative) {
-      void startNativeScanning();
-    } else {
-      startLegacyScanning();
+    function startNativeDetectLoop() {
+      if (detectTimerRef.current !== null) {
+        window.clearInterval(detectTimerRef.current);
+      }
+      detectTimerRef.current = window.setInterval(() => {
+        void detectOnce();
+      }, NATIVE_DETECT_INTERVAL_MS);
     }
-  }
 
-  function btnStopScanning() {
-    if (useNative) {
-      stopNativeScanning();
-    } else {
-      stopLegacyScanning();
-    }
-  }
+    async function detectOnce() {
+      if (!analysisActive || detectingRef.current) return;
+      const detector = nativeDetectorRef.current;
+      const video = videoRef.current;
+      if (!detector || !video || video.readyState < 2) return;
 
-  // Restart when the selected camera changes while scanning
-  useEffect(() => {
-    if (cameraValue === null || cameraValue === camId?.id) return;
-    const cam = cameras.find((camera) => camera.id === cameraValue);
-    if (!cam) return;
-
-    const wasScanning = scanningEnabled;
-    if (wasScanning) {
-      btnStopScanning();
-    }
-    setCamId(cam);
-    if (wasScanning) {
-      if (useNative) {
-        void startNativeScanning(cam);
-      } else {
-        startLegacyScanning(cam);
+      detectingRef.current = true;
+      try {
+        const results = await detector.detect(video);
+        if (results?.length) {
+          const values = results
+            .map((result) => result?.rawValue)
+            .filter((value): value is string => !!value);
+          for (const value of values) {
+            ingestScanValue(value);
+          }
+        }
+      } catch {
+        // Per-frame decode failures are expected (e.g. no code currently in view).
+      } finally {
+        detectingRef.current = false;
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cameraValue]);
 
-  const placeholder = t`Start scanning by selecting a camera and pressing the play button.`;
+    async function toggleTorch() {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!track) return;
+      try {
+        await track.applyConstraints({
+          advanced: [{ torch: !torchOn }]
+        } as unknown as MediaTrackConstraints);
+        setTorchOn(!torchOn);
+      } catch {
+        showNotification({
+          title: t`Flashlight`,
+          message: t`Flashlight control is not supported on this device`,
+          color: 'yellow'
+        });
+      }
+    }
 
-  return (
-    <Stack gap='xs'>
-      <Group gap='xs' preventGrowOverflow>
-        <Expand>
-          <Select
-            leftSection={<IconCamera />}
-            value={cameraValue}
-            onChange={setCameraValue}
-            data={cameras.map((device) => {
-              return { value: device.id, label: device.label };
-            })}
-          />
-        </Expand>
+    // --- Legacy (html5-qrcode) fallback path ---
 
-        {useNative && scanningEnabled && torchSupported && (
-          <Tooltip
-            label={torchOn ? t`Turn off flashlight` : t`Turn on flashlight`}
-          >
+    function startLegacyScanning(device?: CameraDevice) {
+      const target = device ?? camId;
+      const scanner = legacyScannerRef.current;
+      if (target && scanner && !scanningEnabled) {
+        scanner
+          .start(
+            target.id,
+            {
+              fps: placardScanMode ? 15 : 10,
+              qrbox: placardScanMode
+                ? (width, height) => ({
+                    width: Math.min(Math.floor(width * 0.95), 920),
+                    height: Math.min(Math.floor(height * 0.45), 300)
+                  })
+                : { width: 250, height: 250 },
+              aspectRatio: placardScanMode ? 1.777778 : 1.0
+            },
+            (decodedText) => {
+              if (!analysisActive) {
+                return;
+              }
+              if (collectWindowMs > 0) {
+                ingestScanValue(decodedText);
+                return;
+              }
+              scanner.pause();
+              handleScanResult(decodedText);
+              scanner.resume();
+            },
+            (errorMessage) => {
+              if (
+                errorMessage !=
+                'QR code parse error, error = NotFoundException: No MultiFormat Readers were able to detect the code.'
+              ) {
+                console.warn(`Code scan error = ${errorMessage}`);
+              }
+            }
+          )
+          .catch((err: string) => {
+            showNotification({
+              title: t`Error while scanning`,
+              message: err,
+              color: 'red',
+              icon: <IconX />
+            });
+          });
+        setScanningEnabled(true);
+        placardOcrAttemptsRef.current = 0;
+        schedulePlacardOcrCapture();
+        onCameraAvailabilityChange?.(true);
+      }
+    }
+
+    function stopLegacyScanning() {
+      const scanner = legacyScannerRef.current;
+      if (scanner && scanningEnabled) {
+        scanner.stop().catch((err: string) => {
+          showNotification({
+            title: t`Error while stopping`,
+            message: err,
+            color: 'red',
+            icon: <IconX />
+          });
+        });
+        setScanningEnabled(false);
+        if (placardOcrStartTimerRef.current !== null) {
+          window.clearTimeout(placardOcrStartTimerRef.current);
+          placardOcrStartTimerRef.current = null;
+        }
+      }
+    }
+
+    function btnStartScanning() {
+      if (useNative) {
+        void startNativeScanning();
+      } else {
+        startLegacyScanning();
+      }
+    }
+
+    function btnStopScanning() {
+      if (useNative) {
+        stopNativeScanning();
+      } else {
+        stopLegacyScanning();
+      }
+    }
+
+    // Restart when the selected camera changes while scanning
+    useEffect(() => {
+      if (cameraValue === null || cameraValue === camId?.id) return;
+      const cam = cameras.find((camera) => camera.id === cameraValue);
+      if (!cam) return;
+
+      const wasScanning = scanningEnabled;
+      if (wasScanning) {
+        btnStopScanning();
+      }
+      setCamId(cam);
+      if (wasScanning) {
+        if (useNative) {
+          void startNativeScanning(cam);
+        } else {
+          startLegacyScanning(cam);
+        }
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cameraValue]);
+
+    const placeholder = t`Start scanning by selecting a camera and pressing the play button.`;
+
+    return (
+      <Stack gap='xs'>
+        <Group gap='xs' preventGrowOverflow>
+          <Expand>
+            <Select
+              leftSection={<IconCamera />}
+              value={cameraValue}
+              onChange={setCameraValue}
+              data={cameras.map((device) => {
+                return { value: device.id, label: device.label };
+              })}
+            />
+          </Expand>
+
+          {useNative && scanningEnabled && torchSupported && (
+            <Tooltip
+              label={torchOn ? t`Turn off flashlight` : t`Turn on flashlight`}
+            >
+              <ActionIcon
+                size='lg'
+                variant='transparent'
+                color={torchOn ? 'yellow' : 'gray'}
+                onClick={() => void toggleTorch()}
+                title={torchOn ? t`Turn off flashlight` : t`Turn on flashlight`}
+              >
+                {torchOn ? <IconBulb /> : <IconBulbOff />}
+              </ActionIcon>
+            </Tooltip>
+          )}
+
+          {scanningEnabled ? (
             <ActionIcon
               size='lg'
+              color='red'
+              onClick={btnStopScanning}
+              title={t`Stop scanning`}
               variant='transparent'
-              color={torchOn ? 'yellow' : 'gray'}
-              onClick={() => void toggleTorch()}
-              title={torchOn ? t`Turn off flashlight` : t`Turn on flashlight`}
             >
-              {torchOn ? <IconBulb /> : <IconBulbOff />}
+              <IconPlayerStopFilled />
             </ActionIcon>
-          </Tooltip>
-        )}
+          ) : (
+            <ActionIcon
+              size='lg'
+              color='green'
+              onClick={btnStartScanning}
+              title={t`Start scanning`}
+              disabled={!camId}
+              variant='transparent'
+            >
+              <IconPlayerPlayFilled />
+            </ActionIcon>
+          )}
+        </Group>
 
-        {scanningEnabled ? (
-          <ActionIcon
-            size='lg'
-            color='red'
-            onClick={btnStopScanning}
-            title={t`Stop scanning`}
-            variant='transparent'
-          >
-            <IconPlayerStopFilled />
-          </ActionIcon>
+        {useNative ? (
+          <Container px={0} w='100%'>
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              style={{
+                width: '100%',
+                borderRadius: 8,
+                display: scanningEnabled ? 'block' : 'none'
+              }}
+            />
+            {!scanningEnabled && <div>{placeholder}</div>}
+          </Container>
         ) : (
-          <ActionIcon
-            size='lg'
-            color='green'
-            onClick={btnStartScanning}
-            title={t`Start scanning`}
-            disabled={!camId}
-            variant='transparent'
+          <Container
+            px={0}
+            id='reader'
+            w='100%'
+            mih={scanningEnabled ? '300px' : undefined}
           >
-            <IconPlayerPlayFilled />
-          </ActionIcon>
+            {!scanningEnabled && placeholder}
+          </Container>
         )}
-      </Group>
+      </Stack>
+    );
+  }
+);
 
-      {useNative ? (
-        <Container px={0} w='100%'>
-          <video
-            ref={videoRef}
-            muted
-            playsInline
-            style={{
-              width: '100%',
-              borderRadius: 8,
-              display: scanningEnabled ? 'block' : 'none'
-            }}
-          />
-          {!scanningEnabled && <div>{placeholder}</div>}
-        </Container>
-      ) : (
-        <Container
-          px={0}
-          id='reader'
-          w='100%'
-          mih={scanningEnabled ? '300px' : undefined}
-        >
-          {!scanningEnabled && placeholder}
-        </Container>
-      )}
-    </Stack>
-  );
-}
+export default BarcodeCameraInput;

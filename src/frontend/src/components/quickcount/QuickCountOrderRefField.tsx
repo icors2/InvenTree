@@ -5,7 +5,7 @@ import { type RefObject, useCallback, useState } from 'react';
 import { extractOrderRefFromScan } from '@lib/functions/shopFloorBarcode';
 import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
 import { handleBarcodeWedgeKeyDown } from '../barcodes/barcodeWedgeKeyDown';
-import { ScanButton } from '../buttons/ScanButton';
+import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
 
 export function QuickCountOrderRefField({
   orderRef,
@@ -78,26 +78,9 @@ export function QuickCountOrderRefField({
             );
           }}
         />
-        <ScanButton
-          title={t`Scan order barcode`}
-          placardScanMode
-          collectWindowMs={1250}
-          callback={async (barcode, data) => {
-            const local = extractOrderRefFromScan(barcode);
-            if (local) {
-              onOrderResolved(local);
-              setOrderScanError(undefined);
-              return { success: t`Order number set` };
-            }
-            if (data?.order_ref) {
-              const normalized =
-                extractOrderRefFromScan(data.order_ref) ?? data.order_ref;
-              onOrderResolved(normalized);
-              setOrderScanError(undefined);
-              return { success: t`Order number set` };
-            }
-            return { error: t`Not an order barcode` };
-          }}
+        <QuickCountFieldScanButton
+          target='order'
+          label={t`Scan MO/SO at top camera`}
         />
       </Group>
       {orderScanError && (

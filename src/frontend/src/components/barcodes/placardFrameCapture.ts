@@ -23,7 +23,8 @@ export function findPlacardCameraVideo(
 
 export async function captureVideoFrameJpeg(
   video: HTMLVideoElement,
-  maxEdge: number = PLACARD_JPEG_MAX_EDGE
+  maxEdge: number = PLACARD_JPEG_MAX_EDGE,
+  minEdgeForUpscale = 0
 ): Promise<Blob | null> {
   const width = video.videoWidth;
   const height = video.videoHeight;
@@ -31,7 +32,12 @@ export async function captureVideoFrameJpeg(
     return null;
   }
 
-  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  const longest = Math.max(width, height);
+  let scale = Math.min(1, maxEdge / longest);
+  if (minEdgeForUpscale > 0 && longest < minEdgeForUpscale) {
+    scale = Math.max(scale, minEdgeForUpscale / longest);
+  }
+  scale = Math.min(scale, maxEdge / longest);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
@@ -49,11 +55,12 @@ export async function captureVideoFrameJpeg(
 }
 
 export async function capturePlacardCameraFrame(
-  nativeVideo: HTMLVideoElement | null
+  nativeVideo: HTMLVideoElement | null,
+  forOcr = false
 ): Promise<Blob | null> {
   const video = findPlacardCameraVideo(nativeVideo);
   if (!video) {
     return null;
   }
-  return captureVideoFrameJpeg(video);
+  return captureVideoFrameJpeg(video, PLACARD_JPEG_MAX_EDGE, forOcr ? 1200 : 0);
 }

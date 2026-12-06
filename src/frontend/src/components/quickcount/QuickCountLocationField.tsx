@@ -6,8 +6,8 @@ import { ModelType } from '@lib/enums/ModelType';
 import { ApiEndpoints, apiUrl } from '@lib/index';
 import type { ApiFormFieldType } from '@lib/types/Forms';
 import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
-import { ScanButton } from '../buttons/ScanButton';
 import { StandaloneField } from '../forms/StandaloneField';
+import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
 
 export function QuickCountLocationField({
   locationPk,
@@ -101,22 +101,9 @@ export function QuickCountLocationField({
             hideLabels
           />
         </Box>
-        <ScanButton
-          modelType={ModelType.stocklocation}
-          title={t`Scan location barcode`}
-          placardScanMode
-          collectWindowMs={1250}
-          callback={async (_barcode, data) => {
-            const pk = data?.stocklocation?.pk;
-            if (!pk) {
-              return {
-                error: t`Location not found`
-              };
-            }
-            onLocationResolved(pk);
-            onLocationScanError(undefined);
-            return { success: t`Location selected` };
-          }}
+        <QuickCountFieldScanButton
+          target='location'
+          label={t`Scan location at top camera`}
         />
       </Group>
     </Stack>
