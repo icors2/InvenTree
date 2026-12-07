@@ -13,6 +13,10 @@ from plugin.builtin.barcodes.placard_ocr import (
     ocr_placard_image_bytes,
     preprocess_placard_image,
 )
+from plugin.builtin.barcodes.placard_order_header import (
+    ocr_order_header_fallback,
+    select_best_order_ref,
+)
 from plugin.builtin.barcodes.shop_floor_barcode import (
     DEFAULT_ORDER_REF_REGEX,
     match_part_by_ipn,
@@ -182,7 +186,8 @@ def read_placard_still(
             order_candidates.append(normalize_barcode(text).upper())
 
     if order_candidates and expect in (None, 'order', 'placard'):
-        payload['order_ref'] = max(order_candidates, key=len)
+        payload['order_ref'] = select_best_order_ref(order_candidates)
+        payload['order_ref_source'] = 'barcode'
 
     if expect in (None, 'part', 'placard'):
         for text in texts:
@@ -221,5 +226,22 @@ def read_placard_still(
                 continue
             if matches_order_ref(text, order_regex):
                 payload['order_ref'] = normalize_barcode(text).upper()
+                payload['order_ref_source'] = 'barcode'
+
+    if 'order_ref' not in payload and expect in (None, 'order', 'placard'):
+        try:
+            header = ocr_order_header_fallback(image, barcodes=barcode_entries)
+        except Exception as exc:
+            logger.debug('placard_read: order header fallback failed', error=str(exc))
+        else:
+            if header.get('order_header_ocr_text'):
+                payload['order_header_ocr_text'] = header['order_header_ocr_text']
+            if header.get('order_header_ocr_used'):
+                payload['order_header_ocr_used'] = True
+            if header.get('order_ref'):
+                payload['order_ref'] = header['order_ref']
+                payload['order_ref_source'] = header.get('order_ref_source', 'text')
+            elif header.get('order_ref_text_hint'):
+                payload['order_ref_text_hint'] = header['order_ref_text_hint']
 
     return payload

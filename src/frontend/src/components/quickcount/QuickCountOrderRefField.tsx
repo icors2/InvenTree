@@ -11,12 +11,16 @@ export function QuickCountOrderRefField({
   orderRef,
   onOrderRefChange,
   onOrderResolved,
-  orderInputRef
+  orderInputRef,
+  orderRefSource,
+  orderRefTextHint
 }: Readonly<{
   orderRef: string;
   onOrderRefChange: (value: string) => void;
   onOrderResolved: (value: string) => void;
   orderInputRef: RefObject<HTMLInputElement | null>;
+  orderRefSource?: 'barcode' | 'text' | null;
+  orderRefTextHint?: string | null;
 }>) {
   const [orderScanning, setOrderScanning] = useState(false);
   const [orderScanError, setOrderScanError] = useState<string | undefined>();
@@ -86,6 +90,19 @@ export function QuickCountOrderRefField({
       {orderScanError && (
         <Text size='sm' c='red'>
           {orderScanError}
+        </Text>
+      )}
+      {orderRefSource === 'text' && orderRef.trim() && (
+        <Text size='xs' c='dimmed' fs='italic'>
+          {t`Read from text — check it`}
+        </Text>
+      )}
+      {orderRefTextHint && !orderRef.trim() && (
+        <Text size='xs' c='dimmed'>
+          {t({
+            message: 'Read "{hint}" — enter MO if correct',
+            values: { hint: orderRefTextHint }
+          })}
         </Text>
       )}
     </Stack>

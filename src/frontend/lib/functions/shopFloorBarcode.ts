@@ -3,7 +3,8 @@
  * Used for routing wedge/camera scans before hitting the API.
  */
 
-export const DEFAULT_ORDER_REF_REGEX = '^[A-Z]{2,8}\\d{7}-\\d{3}-\\d{2,4}$';
+export const DEFAULT_ORDER_REF_REGEX =
+  '^[A-Z]{2,8}\\d{6,7}-\\d{3}(?:-\\d{2,4})?$';
 
 export function normalizeBarcode(data: string): string {
   if (typeof data !== 'string') {

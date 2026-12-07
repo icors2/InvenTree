@@ -29,6 +29,10 @@ export type ReadPlacardResult = {
     name: string;
   };
   order_ref?: string;
+  order_ref_source?: 'barcode' | 'text';
+  order_ref_text_hint?: string;
+  order_header_ocr_text?: string;
+  order_header_ocr_used?: boolean;
   qty?: number;
   barcodes?: PlacardBarcodeHit[];
   raw_text?: string;
