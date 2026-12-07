@@ -6,10 +6,11 @@ import {
   sanitizeScannedBarcode
 } from '@lib/functions/shopFloorBarcode';
 import { t } from '@lingui/core/macro';
+import type { QuickCountScanTarget } from '../components/quickcount/QuickCountScannerContext';
 import { postQuickCountBarcode } from './UseQuickCountBarcode';
 import { quickCountPartFromPayload } from './quickCountApiPayload';
 
-export type QuickCountScanTarget = 'placard' | 'location' | 'order';
+export type { QuickCountScanTarget };
 
 export type QuickCountScanRouter = {
   routeBarcodes: (rawBarcodes: string[]) => Promise<void>;
@@ -71,7 +72,7 @@ export function useQuickCountScanRouter(
 
       for (const barcode of barcodes) {
         const order = extractOrderRefFromScan(barcode);
-        if (order && target !== 'location') {
+        if (order && target !== 'location' && target !== 'part') {
           foldOrder(order);
         } else if (target !== 'order') {
           apiCandidates.push(barcode);
@@ -92,29 +93,34 @@ export function useQuickCountScanRouter(
           continue;
         }
 
-        if (data.part && target === 'placard') {
+        if (data.part && (target === 'placard' || target === 'part')) {
           const normalized = quickCountPartFromPayload(data.part);
           if (normalized) {
             applyPartFromApi(normalized);
+            if (target === 'part') {
+              matchedTarget = true;
+            }
           }
-          continue;
-        }
-
-        if (data.unmatched_part_ipn && target === 'placard') {
-          setUnknownPartIpn(data.unmatched_part_ipn);
-          setScanError(t`No part with IPN ${data.unmatched_part_ipn}`);
-          matchedTarget = true;
           continue;
         }
 
         if (
-          data.stocklocation?.pk &&
-          (target === 'location' || target === 'placard')
+          data.unmatched_part_ipn &&
+          (target === 'placard' || target === 'part')
         ) {
-          applyLocationPk(data.stocklocation.pk);
-          if (target === 'location') {
+          setUnknownPartIpn(data.unmatched_part_ipn);
+          setScanError(t`No part with IPN ${data.unmatched_part_ipn}`);
+          if (target === 'part') {
             matchedTarget = true;
           }
+          continue;
+        }
+
+        if (data.stocklocation?.pk && target === 'location') {
+          applyLocationPk(data.stocklocation.pk);
+          matchedTarget = true;
+        } else if (data.stocklocation?.pk && target === 'placard') {
+          applyLocationPk(data.stocklocation.pk);
         }
       }
 

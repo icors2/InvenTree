@@ -25,7 +25,20 @@ const requiredMsgids = [
   'Count anyway and flag for admin',
   'Flagged for review',
   'Subtract needs an existing part in the database',
-  'Read from text — check it'
+  'Read from text — check it',
+  'Find',
+  'Count',
+  'Part number',
+  'MO/SO',
+  'Location',
+  'Search',
+  'Part IPN',
+  'Location name',
+  'Field scan',
+  'Pending review',
+  'Mock',
+  'No MO/SO',
+  'System quantity at this bin: {systemQtyHint} (enter your physical count below).'
 ];
 
 const requiredFragments = ['Read \\"{hint}\\" — enter MO if correct'];
