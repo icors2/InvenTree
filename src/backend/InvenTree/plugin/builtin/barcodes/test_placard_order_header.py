@@ -5,10 +5,12 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 
 from plugin.builtin.barcodes.placard_order_header import (
+    classify_ord_header_text,
     extract_ord_header_from_text,
     iter_header_ocr_regions,
     ocr_order_header_fallback,
     parse_ord_header_token,
+    resolve_collected_header_reads,
     select_best_order_ref,
 )
 from plugin.builtin.barcodes.placard_read import read_placard_still
@@ -62,6 +64,43 @@ class PlacardOrderRefHelperTests(SimpleTestCase):
         self.assertIsNone(ref2)
         self.assertEqual(hint2, 'ENGORD0099887')
 
+    def test_extra_digit_token_rejected_not_truncated(self):
+        """Eight OCR digit characters must not map to a truncated order ref."""
+        order_ref, hint = parse_ord_header_token('FABORDO0018922')
+        self.assertIsNone(order_ref)
+        self.assertIsNone(hint)
+
+    def test_six_digit_run_rejected(self):
+        """Six-digit runs after ORD do not produce order refs or hints."""
+        order_ref, hint = parse_ord_header_token('FABORD001234')
+        self.assertIsNone(order_ref)
+        self.assertIsNone(hint)
+
+    def test_eight_digit_run_rejected(self):
+        """Eight-digit runs after ORD are ignored."""
+        order_ref, hint = parse_ord_header_token('FABORD00123456')
+        self.assertIsNone(order_ref)
+        self.assertIsNone(hint)
+
+    def test_conflicting_valid_tokens_return_hint(self):
+        """Two agreeing-length FABORD reads become a hint, not auto-fill."""
+        classified = classify_ord_header_text('FABORD0012345 FABORD0056789')
+        self.assertIsNone(classified.order_ref)
+        self.assertEqual(classified.hint, 'FAB0012345')
+
+        resolved_ref, resolved_hint = resolve_collected_header_reads(
+            {'FAB0012345', 'FAB0056789'}, []
+        )
+        self.assertIsNone(resolved_ref)
+        self.assertEqual(resolved_hint, 'FAB0012345')
+
+    def test_damaged_prefix_maps_to_hint_only(self):
+        """OCR-damaged prefixes (leading F dropped) are hints, not FAB fill."""
+        damaged = 'A' + 'BORD0019140'  # noqa: codespell — synthetic OCR token
+        order_ref, hint = parse_ord_header_token(damaged)
+        self.assertIsNone(order_ref)
+        self.assertEqual(hint, damaged)
+
 
 class PlacardHeaderCropLayoutTests(SimpleTestCase):
     """Synthetic placard layout: header above part barcode, QTY below."""
@@ -99,7 +138,7 @@ class PlacardHeaderCropLayoutTests(SimpleTestCase):
         """OCR on the above-barcode region yields FABORD, not the QTY line."""
         img, barcodes = self._synthetic_placard()
 
-        def fake_ocr(crop_img, timeout_sec=3.0):
+        def fake_ocr(crop_img, timeout_sec=3.0, psm=None, upscale=False):
             _w, h = crop_img.size
             if h <= 360:
                 return 'SYNTH-PART-TITLE\nFABORD0012345'
@@ -117,7 +156,7 @@ class PlacardHeaderCropLayoutTests(SimpleTestCase):
         """Vertical part barcode bbox triggers a rotated OCR pass."""
         img, barcodes = self._synthetic_placard(rotate=True)
 
-        def fake_ocr(crop_img, timeout_sec=3.0):
+        def fake_ocr(crop_img, timeout_sec=3.0, psm=None, upscale=False):
             if mock_ocr.call_count >= 4:
                 return 'FABORD0099887'
             return ''
@@ -126,6 +165,22 @@ class PlacardHeaderCropLayoutTests(SimpleTestCase):
         payload = ocr_order_header_fallback(img, barcodes=barcodes)
         self.assertEqual(payload.get('order_ref'), 'FAB0099887')
         self.assertGreaterEqual(mock_ocr.call_count, 4)
+
+    @patch('plugin.builtin.barcodes.placard_order_header._tesseract_string')
+    def test_rotated_psm6_finds_damaged_prefix_as_hint(self, mock_ocr):
+        """Sideways placard: PSM 6 on rotated crop yields damaged-prefix hint."""
+        damaged = 'A' + 'BORD0019140'  # noqa: codespell — synthetic OCR token
+        img, barcodes = self._synthetic_placard(rotate=True)
+
+        def fake_ocr(crop_img, timeout_sec=3.0, psm=None, upscale=False):
+            if psm == 6:
+                return damaged
+            return ''
+
+        mock_ocr.side_effect = fake_ocr
+        payload = ocr_order_header_fallback(img, barcodes=barcodes)
+        self.assertNotIn('order_ref', payload)
+        self.assertEqual(payload.get('order_ref_text_hint'), damaged)
 
 
 class PlacardReadOrderHeaderFallbackTests(SimpleTestCase):
