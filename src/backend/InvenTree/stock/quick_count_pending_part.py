@@ -16,6 +16,7 @@ from common.notifications import trigger_notification
 from InvenTree.helpers_model import construct_absolute_url
 from part.models import Part, PartCategory
 from plugin import registry
+from stock.models import StockLocation
 from stock.quick_count_service import quick_count_add
 
 logger = structlog.get_logger('inventree')
@@ -168,6 +169,39 @@ def _record_pending_metadata(
         part.set_metadata('quick_count_pending_created', True)
 
 
+def pending_part_review_notification_context(
+    part: Part,
+    *,
+    user,
+    ipn: str,
+    _plugin,
+    location_pk: int,
+    quantity: float,
+    order_ref: str,
+) -> dict:
+    """Build trigger_notification context for a pending Quick Count placeholder part."""
+    title = _('Quick Count pending part')
+    try:
+        location_name = StockLocation.objects.get(pk=location_pk).name
+    except StockLocation.DoesNotExist:
+        location_name = str(location_pk)
+
+    return {
+        'name': title,
+        'message': _('Unknown IPN %(ipn)s was counted and needs review') % {'ipn': ipn},
+        'link': construct_absolute_url(part.get_absolute_url()),
+        'part': part,
+        'ipn': ipn,
+        'username': user.username,
+        'location_pk': location_pk,
+        'location_name': location_name,
+        'quantity': quantity,
+        'order_ref': order_ref or '',
+        'pending_parts_url': pending_parts_list_url(part.category_id),
+        'template': {'html': 'email/quick_count_pending_part.html', 'subject': title},
+    }
+
+
 def notify_pending_part_review(
     part: Part,
     *,
@@ -180,18 +214,15 @@ def notify_pending_part_review(
 ) -> bool:
     """Notify administrators; returns True when trigger_notification reports delivery."""
     category = 'shopfloorbarcode.pending_part_review'
-    context = {
-        'name': _('Quick Count pending part'),
-        'message': _('Unknown IPN %(ipn)s was counted and needs review') % {'ipn': ipn},
-        'link': construct_absolute_url(part.get_absolute_url()),
-        'ipn': ipn,
-        'username': user.username,
-        'location_pk': location_pk,
-        'quantity': quantity,
-        'order_ref': order_ref or '',
-        'pending_parts_url': pending_parts_list_url(part.category_id),
-        'template': {'subject': _('Quick Count pending part'), 'html': ''},
-    }
+    context = pending_part_review_notification_context(
+        part,
+        user=user,
+        ipn=ipn,
+        _plugin=plugin,
+        location_pk=location_pk,
+        quantity=quantity,
+        order_ref=order_ref,
+    )
     return trigger_notification(
         part,
         category,
@@ -401,6 +432,7 @@ __all__ = [
     'get_or_create_pending_category',
     'notify_pending_part_review',
     'pending_part_notification_target_exclude',
+    'pending_part_review_notification_context',
     'pending_parts_list_path',
     'pick_unmatched_part_ipn',
     'quick_count_add_with_pending_part',

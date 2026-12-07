@@ -6,7 +6,8 @@ from datetime import timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth.models import Group
-from django.test import RequestFactory
+from django.core import mail
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -15,8 +16,14 @@ from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part, PartCategory
 from plugin import registry
 from plugin.builtin.barcodes.shop_floor_barcode import ShopFloorQuickCountView
+from plugin.builtin.integration.core_notifications import InvenTreeEmailNotifications
 from stock.models import StockItem, StockLocation
-from stock.quick_count_pending_part import METADATA_FLAG, validate_pending_part_ipn
+from stock.quick_count_pending_part import (
+    METADATA_FLAG,
+    get_or_create_pending_category,
+    pending_part_review_notification_context,
+    validate_pending_part_ipn,
+)
 from stock.quick_count_service import quick_count_add, quick_count_subtract
 from stock.quick_count_subtract_plan import (
     InsufficientStockError,
@@ -474,6 +481,66 @@ class QuickCountPendingPartTests(InvenTreeAPITestCase):
         with self.assertRaises(ValueError):
             validate_pending_part_ipn('x' * 101)
         self.assertEqual(validate_pending_part_ipn(' ABC-123 '), 'ABC-123')
+
+    @override_settings(
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+        TESTING_BYPASS_MAILCHECK=True,
+        EMAIL_HOST='localhost',
+        DEFAULT_FROM_EMAIL='noreply@example.test',
+    )
+    def test_pending_part_email_notification_renders(self):
+        """Email notification plugin can render pending-part alerts without error."""
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        reviewer = User.objects.create_user(
+            'qc-pending-email',
+            'pending-mail@example.test',
+            'pass',
+            is_superuser=True,
+            is_staff=True,
+        )
+
+        plugin = registry.get_plugin(PLUGIN_SLUG)
+        category = get_or_create_pending_category(plugin)
+        ipn = 'SYNTH-EMAIL-TPL-99'
+        order = 'SYNTH-ORDER-REF-001'
+        part = Part.objects.create(
+            name=ipn,
+            IPN=ipn,
+            category=category,
+            description='Synthetic pending placeholder',
+        )
+
+        email_plugin = InvenTreeEmailNotifications()
+        email_plugin.set_user_setting('NOTIFY_BY_EMAIL', True, reviewer)
+
+        context = pending_part_review_notification_context(
+            part,
+            user=self.user,
+            ipn=ipn,
+            _plugin=plugin,
+            location_pk=self.location.pk,
+            quantity=4,
+            order_ref=order,
+        )
+
+        mail.outbox.clear()
+        self.assertTrue(
+            email_plugin.send_notification(
+                part, 'shopfloorbarcode.pending_part_review', [reviewer], context
+            )
+        )
+        self.assertEqual(len(mail.outbox), 1)
+
+        message = mail.outbox[0]
+        html = message.alternatives[0][0] if message.alternatives else message.body
+
+        self.assertIn(ipn, html)
+        self.assertIn(self.location.name, html)
+        self.assertIn(order, html)
+        self.assertIn(self.user.username, html)
+        self.assertIn('Quick Count pending part', message.subject)
 
     def test_pending_part_creates_ui_notification(self):
         """End-to-end: bell notification is created and stock persists."""
