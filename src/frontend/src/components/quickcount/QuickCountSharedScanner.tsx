@@ -209,8 +209,11 @@ export function QuickCountSharedScanner({
         logSnapDebug('upload_prepared', {
           width,
           height,
+          longEdge: Math.max(width, height),
+          square: width === height,
           bytes: uploadBlob.size,
-          sourceBytes: nativeBlob.size
+          sourceBytes: nativeBlob.size,
+          nativeUpload: true
         });
         releaseSnapAssets();
         snapUploadRef.current = uploadBlob;

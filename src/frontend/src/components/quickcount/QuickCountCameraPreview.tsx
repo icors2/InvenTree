@@ -8,19 +8,31 @@ import {
   useState
 } from 'react';
 
+import {
+  applyHighResVideoConstraints,
+  meetsMinCaptureResolution,
+  videoConstraintsForPlacardCapture
+} from './quickCountCameraStream';
 import { preferPreviewCanvasSnap } from './quickCountCaptureEnv';
+import { PLACARD_UPLOAD_JPEG_QUALITY } from './quickCountPlacardImage';
 import { mergeQuickCountSnapClientMeta } from './quickCountSnapClientMeta';
 import { type SnapCapturePath, logSnapDebug } from './quickCountSnapDebug';
 import {
-  captureVideoFrameJpeg,
+  captureVideoFrameSquareCoverJpeg,
   isVideoPresentable,
+  squareCoverCaptureSide,
   waitForNextPresentedFrame
 } from './quickCountVideoFrame';
 
-const PREVIEW_WIDTH = 1280;
-const PREVIEW_HEIGHT = 720;
-
-const SNAP_JPEG_QUALITY = 0.92;
+async function configureVideoTrack(track: MediaStreamTrack): Promise<void> {
+  const { width, height } = await applyHighResVideoConstraints(track);
+  logSnapDebug('track_constraints_applied', {
+    trackWidth: width,
+    trackHeight: height,
+    meetsMin: meetsMinCaptureResolution(width, height),
+    settings: track.getSettings()
+  });
+}
 
 export type QuickCountCameraHandle = {
   takeSnapBlob: () => Promise<Blob | null>;
@@ -133,22 +145,25 @@ export const QuickCountCameraPreview = forwardRef<
     stopPreview();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: PREVIEW_WIDTH },
-          height: { ideal: PREVIEW_HEIGHT }
-        },
+        video: videoConstraintsForPlacardCapture(),
         audio: false
       });
       streamRef.current = stream;
-      const ok = await bindStreamToVideo(videoRef.current, stream);
       const track = stream.getVideoTracks()[0];
+      if (track) {
+        await configureVideoTrack(track);
+      }
+      const ok = await bindStreamToVideo(videoRef.current, stream);
       logSnapDebug('preview_started', {
         ok,
         iosCanvas: preferPreviewCanvasSnap(),
         trackState: track?.readyState,
-        width: videoRef.current.videoWidth,
-        height: videoRef.current.videoHeight
+        videoWidth: videoRef.current.videoWidth,
+        videoHeight: videoRef.current.videoHeight,
+        meetsMinCapture: meetsMinCaptureResolution(
+          videoRef.current.videoWidth,
+          videoRef.current.videoHeight
+        )
       });
       onAvailabilityChange?.(true);
       setReady(ok);
@@ -166,6 +181,10 @@ export const QuickCountCameraPreview = forwardRef<
     const stream = streamRef.current;
     if (!video || !stream || !liveTrack(stream)) {
       return startPreview();
+    }
+    const track = stream.getVideoTracks()[0];
+    if (track) {
+      await configureVideoTrack(track);
     }
     const ok = await bindStreamToVideo(video, stream);
     await waitForNextPresentedFrame(video, 4000);
@@ -263,9 +282,13 @@ export const QuickCountCameraPreview = forwardRef<
         }
 
         const path: SnapCapturePath = 'preview_canvas';
-        const canvasBlob = await captureVideoFrameJpeg(
+        const captureSide = squareCoverCaptureSide(
+          video.videoWidth,
+          video.videoHeight
+        );
+        const canvasBlob = await captureVideoFrameSquareCoverJpeg(
           video,
-          SNAP_JPEG_QUALITY
+          PLACARD_UPLOAD_JPEG_QUALITY
         );
         if (canvasBlob) {
           const snapTrack = streamRef.current?.getVideoTracks()[0];
@@ -273,12 +296,17 @@ export const QuickCountCameraPreview = forwardRef<
           const snapMeta = {
             path,
             bytes: canvasBlob.size,
-            captureWidth: video.videoWidth,
-            captureHeight: video.videoHeight,
             videoWidth: video.videoWidth,
             videoHeight: video.videoHeight,
+            captureWidth: captureSide,
+            captureHeight: captureSide,
+            squareCover: true,
             trackWidth: settings?.width,
             trackHeight: settings?.height,
+            meetsMinCapture: meetsMinCaptureResolution(
+              captureSide,
+              captureSide
+            ),
             currentTime: video.currentTime
           };
           logSnapDebug('take_snap_ok', snapMeta);
@@ -299,7 +327,7 @@ export const QuickCountCameraPreview = forwardRef<
         left: hidden ? -10_000 : undefined,
         width: hidden ? 1 : '100%',
         height: hidden ? 1 : undefined,
-        aspectRatio: hidden ? undefined : '16 / 9',
+        aspectRatio: hidden ? undefined : '1 / 1',
         background: 'var(--mantine-color-dark-6)',
         borderRadius: hidden ? 0 : 'var(--mantine-radius-sm)',
         overflow: 'hidden',
@@ -315,7 +343,7 @@ export const QuickCountCameraPreview = forwardRef<
         style={{
           width: '100%',
           height: '100%',
-          objectFit: 'contain',
+          objectFit: 'cover',
           opacity: previewReady ? 1 : 0.35,
           background: 'var(--mantine-color-dark-8)'
         }}

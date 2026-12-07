@@ -1,6 +1,13 @@
-/** Long edge cap for read-placard uploads (field bandwidth + server decode). */
-const UPLOAD_MAX_EDGE = 1920;
-const UPLOAD_JPEG_QUALITY = 0.85;
+/** JPEG quality for read-placard uploads (native resolution, no client resize). */
+export const PLACARD_UPLOAD_JPEG_QUALITY = 0.95;
+
+/** Upload uses source pixel dimensions (scale 1). Kept for unit guards. */
+export function placardUploadOutputSize(
+  srcW: number,
+  srcH: number
+): { width: number; height: number; scale: number } {
+  return { width: srcW, height: srcH, scale: 1 };
+}
 
 export async function blobToImageBitmap(
   blob: Blob
@@ -35,10 +42,7 @@ export async function preparePlacardUploadJpeg(
       ? bitmap.height
       : (bitmap as HTMLImageElement).naturalHeight;
 
-  const longest = Math.max(srcW, srcH);
-  const scale = Math.min(1, UPLOAD_MAX_EDGE / longest);
-  const width = Math.max(1, Math.round(srcW * scale));
-  const height = Math.max(1, Math.round(srcH * scale));
+  const { width, height } = placardUploadOutputSize(srcW, srcH);
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -63,7 +67,7 @@ export async function preparePlacardUploadJpeg(
         }
       },
       'image/jpeg',
-      UPLOAD_JPEG_QUALITY
+      PLACARD_UPLOAD_JPEG_QUALITY
     );
   });
 
