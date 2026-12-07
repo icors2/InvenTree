@@ -15,6 +15,7 @@ import {
 } from './quickCountCameraStream';
 import { preferPreviewCanvasSnap } from './quickCountCaptureEnv';
 import { PLACARD_UPLOAD_JPEG_QUALITY } from './quickCountPlacardImage';
+import { mergeQuickCountSnapClientMeta } from './quickCountSnapClientMeta';
 import { type SnapCapturePath, logSnapDebug } from './quickCountSnapDebug';
 import {
   captureVideoFrameSquareCoverJpeg,
@@ -292,7 +293,7 @@ export const QuickCountCameraPreview = forwardRef<
         if (canvasBlob) {
           const snapTrack = streamRef.current?.getVideoTracks()[0];
           const settings = snapTrack?.getSettings();
-          logSnapDebug('take_snap_ok', {
+          const snapMeta = {
             path,
             bytes: canvasBlob.size,
             videoWidth: video.videoWidth,
@@ -307,7 +308,9 @@ export const QuickCountCameraPreview = forwardRef<
               captureSide
             ),
             currentTime: video.currentTime
-          });
+          };
+          logSnapDebug('take_snap_ok', snapMeta);
+          mergeQuickCountSnapClientMeta(snapMeta);
         } else {
           logSnapDebug('take_snap_failed', { path });
         }

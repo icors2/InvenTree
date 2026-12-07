@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
@@ -23,6 +24,7 @@ import structlog
 from part.models import Part
 from plugin import InvenTreePlugin, registry
 from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
+from plugin.builtin.barcodes.snap_debug_capture import save_snap_debug_capture
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
 from stock.quick_count_service import (
@@ -148,13 +150,29 @@ class ShopFloorBarcodePlacardOcrView(View):
             return JsonResponse({})
 
         data = upload.read(6 * 1024 * 1024)
+        content_type = getattr(upload, 'content_type', None)
+        plugin = registry.get_plugin('shopfloorbarcode')
+
+        started = time.perf_counter()
         qty, raw_text = ocr_placard_image_bytes(data)
+        timing_ms = (time.perf_counter() - started) * 1000
 
         payload: dict = {}
         if raw_text:
             payload['raw_text'] = raw_text
         if qty is not None:
             payload['qty'] = qty
+
+        save_snap_debug_capture(
+            plugin=plugin,
+            request=request,
+            endpoint='ocr-qty',
+            image_bytes=data,
+            content_type=content_type,
+            parse_result=payload,
+            timing_ms=timing_ms,
+            request_meta={},
+        )
 
         return JsonResponse(payload)
 
@@ -187,6 +205,7 @@ class ShopFloorBarcodeReadPlacardView(View):
         )
 
         data = upload.read(MAX_IMAGE_BYTES)
+        content_type = getattr(upload, 'content_type', None)
 
         order_regex = DEFAULT_ORDER_REF_REGEX
         plugin = registry.get_plugin('shopfloorbarcode')
@@ -214,6 +233,7 @@ class ShopFloorBarcodeReadPlacardView(View):
         except (TypeError, ValueError):
             crop = None
 
+        started = time.perf_counter()
         payload = read_placard_still(
             data,
             request.user,
@@ -222,6 +242,19 @@ class ShopFloorBarcodeReadPlacardView(View):
             expect=expect,
             crop_retry=crop_retry,
         )
+        timing_ms = (time.perf_counter() - started) * 1000
+
+        save_snap_debug_capture(
+            plugin=plugin,
+            request=request,
+            endpoint='read-placard',
+            image_bytes=data,
+            content_type=content_type,
+            parse_result=payload,
+            timing_ms=timing_ms,
+            request_meta={'expect': expect, 'crop': crop, 'crop_retry': crop_retry},
+        )
+
         return JsonResponse(payload)
 
 
@@ -333,7 +366,34 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 'The entire trimmed scan must match.'
             ),
             'default': DEFAULT_ORDER_REF_REGEX,
-        }
+        },
+        'SNAP_DEBUG_CAPTURE': {
+            'name': _('Save snap debug captures'),
+            'description': _(
+                'When enabled and a snap debug directory is configured, save '
+                'each read-placard / ocr-qty upload and parse result to disk '
+                'for operator verification. Never served over HTTP.'
+            ),
+            'default': False,
+            'validator': bool,
+        },
+        'SNAP_DEBUG_DIR': {
+            'name': _('Snap debug directory'),
+            'description': _(
+                'Absolute filesystem path outside media/static for debug '
+                'captures. The INVENTREE_SNAP_DEBUG_DIR environment variable '
+                'overrides this setting when set.'
+            ),
+            'default': '',
+        },
+        'SNAP_DEBUG_MAX_ENTRIES': {
+            'name': _('Snap debug retention'),
+            'description': _(
+                'Maximum number of snap debug entries to keep (oldest pruned).'
+            ),
+            'default': 50,
+            'validator': int,
+        },
     }
 
     def scan(self, barcode_data: str, user, **kwargs) -> dict | None:

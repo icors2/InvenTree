@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { api } from '../App';
+import { appendSnapClientMeta } from '../components/quickcount/quickCountSnapClientMeta';
 
 export type PlacardBarcodeBBox = {
   left: number;
@@ -86,6 +87,8 @@ export async function postReadPlacard(
     form.append('crop_right', fields.crop_right);
     form.append('crop_bottom', fields.crop_bottom);
   }
+
+  appendSnapClientMeta(form);
 
   try {
     const response = await api.post(SHOPFLOOR_READ_PLACARD_URL, form, {

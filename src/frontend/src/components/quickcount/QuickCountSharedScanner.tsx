@@ -30,6 +30,7 @@ import {
 } from './QuickCountScannerContext';
 import { isAppleMobileDevice } from './quickCountCaptureEnv';
 import { preparePlacardUploadJpeg } from './quickCountPlacardImage';
+import { setQuickCountSnapClientMeta } from './quickCountSnapClientMeta';
 import { logSnapDebug } from './quickCountSnapDebug';
 
 const SNAP_FLOW_TIMEOUT_MS = 25_000;
@@ -197,6 +198,14 @@ export function QuickCountSharedScanner({
           width,
           height
         } = await preparePlacardUploadJpeg(nativeBlob);
+        setQuickCountSnapClientMeta({
+          uploadWidth: width,
+          uploadHeight: height,
+          uploadBytes: uploadBlob.size,
+          sourceBytes: nativeBlob.size,
+          scanTarget: target,
+          square: width === height
+        });
         logSnapDebug('upload_prepared', {
           width,
           height,
