@@ -230,7 +230,9 @@ def read_placard_still(
 
     if 'order_ref' not in payload and expect in (None, 'order', 'placard'):
         try:
-            header = ocr_order_header_fallback(image, barcodes=barcode_entries)
+            header = ocr_order_header_fallback(
+                image, barcodes=barcode_entries, expect=expect, crop_retry=crop_retry
+            )
         except Exception as exc:
             logger.debug('placard_read: order header fallback failed', error=str(exc))
         else:

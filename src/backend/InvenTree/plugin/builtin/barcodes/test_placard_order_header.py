@@ -5,13 +5,17 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 
 from plugin.builtin.barcodes.placard_order_header import (
+    HeaderOcrPass,
+    _tesseract_string,
     classify_ord_header_text,
     extract_ord_header_from_text,
+    iter_global_header_ocr_pass_plan,
     iter_header_ocr_regions,
     ocr_order_header_fallback,
     parse_ord_header_token,
     resolve_collected_header_reads,
     select_best_order_ref,
+    should_skip_order_header_ocr,
 )
 from plugin.builtin.barcodes.placard_read import read_placard_still
 from plugin.builtin.barcodes.shop_floor_barcode import (
@@ -96,10 +100,85 @@ class PlacardOrderRefHelperTests(SimpleTestCase):
 
     def test_damaged_prefix_maps_to_hint_only(self):
         """OCR-damaged prefixes (leading F dropped) are hints, not FAB fill."""
-        damaged = 'A' + 'BORD0019140'  # noqa: codespell — synthetic OCR token
+        damaged = 'A' + 'BORD0019140'  # codespell:ignore — synthetic OCR token
         order_ref, hint = parse_ord_header_token(damaged)
         self.assertIsNone(order_ref)
         self.assertEqual(hint, damaged)
+
+
+class PlacardHeaderOcrSchedulingTests(SimpleTestCase):
+    """Pass ordering, budgets, and skip rules for header OCR."""
+
+    def test_global_pass_plan_interleaves_rotations_cheap_first(self):
+        """Cheap PSM-6 passes alternate 90°/270° before upscale runs."""
+        bbox = {'left': 40, 'top': 360, 'right': 560, 'bottom': 920}
+        plan = list(
+            iter_global_header_ocr_pass_plan(600, 1000, bbox, rotation_angles=(90, 270))
+        )
+        upright_count = sum(1 for p in plan if p.rotation is None)
+        self.assertEqual(upright_count, 3)
+
+        rot_start = next(i for i, p in enumerate(plan) if p.rotation is not None)
+        cheap_rot = [
+            HeaderOcrPass(90, 'top_sixty', 6, False),
+            HeaderOcrPass(270, 'top_sixty', 6, False),
+            HeaderOcrPass(90, 'full_frame', 6, False),
+            HeaderOcrPass(270, 'full_frame', 6, False),
+        ]
+        self.assertEqual(plan[rot_start : rot_start + 4], cheap_rot)
+
+        expensive_start = rot_start + 8
+        self.assertTrue(plan[expensive_start].upscale)
+
+    def test_vertical_bbox_prefers_270_before_90_in_plan(self):
+        """Vertical part barcode runs 270° before 90° for the same region."""
+        bbox = {'left': 180, 'top': 420, 'right': 250, 'bottom': 920}
+        from plugin.builtin.barcodes.placard_order_header import _rotation_angles
+
+        angles = _rotation_angles(bbox)
+        self.assertEqual(angles, (270, 90))
+        plan = list(
+            iter_global_header_ocr_pass_plan(1000, 600, bbox, rotation_angles=angles)
+        )
+        first_rot = next(p for p in plan if p.rotation is not None)
+        self.assertEqual(first_rot.rotation, 270)
+
+    @patch('pytesseract.image_to_string', return_value='')
+    @patch('plugin.builtin.barcodes.placard_order_header._prepare_ocr_image')
+    def test_tesseract_passes_remaining_budget_as_timeout(
+        self, _mock_prep, mock_image_to_string
+    ):
+        """Pytesseract subprocess timeout must cap wall time (no thread pool wait)."""
+        from PIL import Image
+
+        _mock_prep.return_value = Image.new('1', (10, 10), 255)
+        _tesseract_string(Image.new('RGB', (10, 10)), timeout_sec=0.87, psm=6)
+        mock_image_to_string.assert_called_once()
+        self.assertLessEqual(mock_image_to_string.call_args.kwargs['timeout'], 0.87)
+
+    def test_small_image_skips_header_ocr(self):
+        """Crop-retry-sized frames do not run header OCR."""
+        from PIL import Image
+
+        img = Image.new('RGB', (400, 800), 'white')
+        self.assertTrue(should_skip_order_header_ocr(img, expect='order'))
+        with patch(
+            'plugin.builtin.barcodes.placard_order_header._tesseract_string'
+        ) as mock_ocr:
+            payload = ocr_order_header_fallback(img, expect='order')
+        mock_ocr.assert_not_called()
+        self.assertFalse(payload.get('order_header_ocr_used'))
+
+    def test_expect_part_skips_header_ocr(self):
+        """Part-only placard reads must not invoke header MO OCR."""
+        from PIL import Image
+
+        img = Image.new('RGB', (800, 1200), 'white')
+        with patch(
+            'plugin.builtin.barcodes.placard_order_header._tesseract_string'
+        ) as mock_ocr:
+            ocr_order_header_fallback(img, expect='part')
+        mock_ocr.assert_not_called()
 
 
 class PlacardHeaderCropLayoutTests(SimpleTestCase):
@@ -169,7 +248,7 @@ class PlacardHeaderCropLayoutTests(SimpleTestCase):
     @patch('plugin.builtin.barcodes.placard_order_header._tesseract_string')
     def test_rotated_psm6_finds_damaged_prefix_as_hint(self, mock_ocr):
         """Sideways placard: PSM 6 on rotated crop yields damaged-prefix hint."""
-        damaged = 'A' + 'BORD0019140'  # noqa: codespell — synthetic OCR token
+        damaged = 'A' + 'BORD0019140'  # codespell:ignore — synthetic OCR token
         img, barcodes = self._synthetic_placard(rotate=True)
 
         def fake_ocr(crop_img, timeout_sec=3.0, psm=None, upscale=False):
@@ -275,3 +354,25 @@ class PlacardReadOrderHeaderFallbackTests(SimpleTestCase):
         self.assertEqual(payload.get('order_ref'), 'FAB0099999')
         self.assertEqual(payload.get('order_ref_source'), 'text')
         self.assertTrue(payload.get('order_header_ocr_used'))
+
+    def test_header_ocr_skipped_on_crop_retry(self):
+        """Tiny barcode crop retries must not spend time on header OCR."""
+        self._mock_image_loader()
+        with (
+            patch(
+                'plugin.builtin.barcodes.placard_read._decode_with_zxing',
+                return_value=[],
+            ),
+            patch(
+                'plugin.builtin.barcodes.placard_order_header._tesseract_string'
+            ) as mock_ocr,
+            patch(
+                'plugin.builtin.barcodes.placard_read._ocr_qty_bytes',
+                return_value=(None, ''),
+            ),
+        ):
+            payload = read_placard_still(
+                b'\xff\xd8\xff' + b'0' * 200, user=None, expect='order', crop_retry=True
+            )
+        mock_ocr.assert_not_called()
+        self.assertNotIn('order_header_ocr_used', payload)

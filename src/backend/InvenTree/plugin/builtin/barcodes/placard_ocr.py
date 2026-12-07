@@ -56,6 +56,47 @@ def preprocess_placard_image(image):
     return boosted.point(lambda pix: 255 if pix > 150 else 0, mode='1')
 
 
+def _otsu_threshold(histogram: list[int]) -> int:
+    """Otsu threshold from a 256-bin grayscale histogram."""
+    total = sum(histogram)
+    if total <= 0:
+        return 150
+
+    sum_total = sum(i * histogram[i] for i in range(256))
+    sum_b = 0
+    w_b = 0
+    max_var = -1.0
+    threshold = 150
+
+    for t in range(256):
+        w_b += histogram[t]
+        if w_b <= 0:
+            continue
+        w_f = total - w_b
+        if w_f <= 0:
+            break
+        sum_b += t * histogram[t]
+        m_b = sum_b / w_b
+        m_f = (sum_total - sum_b) / w_f
+        var_between = w_b * w_f * (m_b - m_f) ** 2
+        if var_between > max_var:
+            max_var = var_between
+            threshold = t
+
+    return threshold
+
+
+def preprocess_placard_image_otsu(image):
+    """Grayscale + Otsu binarization (for upscaled header OCR passes)."""
+    from PIL import ImageOps
+
+    gray = ImageOps.grayscale(image)
+    boosted = ImageOps.autocontrast(gray)
+    hist = boosted.histogram()
+    thresh = _otsu_threshold(hist)
+    return boosted.point(lambda pix: 255 if pix > thresh else 0, mode='1')
+
+
 def ocr_placard_image_bytes(image_bytes: bytes) -> tuple[int | None, str]:
     """Run local OCR on a JPEG/PNG frame; fail quietly."""
     if not image_bytes:
