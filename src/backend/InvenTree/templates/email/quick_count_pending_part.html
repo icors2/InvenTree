@@ -1,0 +1,42 @@
+{% extends "email/email.html" %}
+
+{% load i18n %}
+{% load inventree_extras %}
+
+{% block title %}
+{{ message }}
+<p>{% trans "Click on the following link to review this placeholder part" %}: <a href="{{ link }}">{{ link }}</a></p>
+{% if pending_parts_url %}
+<p>{% trans "View all parts pending review" %}: <a href="{{ pending_parts_url }}">{{ pending_parts_url }}</a></p>
+{% endif %}
+{% endblock title %}
+
+{% block body %}
+<tr style="height: 3rem; border-bottom: 1px solid">
+    <th>{% trans "IPN" %}</th>
+    <th>{% trans "Quantity" %}</th>
+    <th>{% trans "Location" %}</th>
+    <th>{% trans "Order reference" %}</th>
+    <th>{% trans "Counted by" %}</th>
+</tr>
+
+<tr style="height: 3rem">
+    <td style="text-align: center;">{{ ipn }}</td>
+    <td style="text-align: center;">{% decimal quantity %}</td>
+    <td style="text-align: center;">{{ location_name }}</td>
+    <td style="text-align: center;">{% if order_ref %}{{ order_ref }}{% else %}&mdash;{% endif %}</td>
+    <td style="text-align: center;">{{ username }}</td>
+</tr>
+
+{% if part %}
+<tr style="height: 2.5rem">
+    <td colspan="5" style="text-align: center; padding-top: 0.75rem;">
+        <a href="{{ link }}">{{ part.full_name }}</a>
+    </td>
+</tr>
+{% endif %}
+{% endblock body %}
+
+{% block footer_prefix %}
+<p><em>{% trans "You are receiving this email because a Quick Count scan created or updated a part that needs administrator review." %}</em></p>
+{% endblock footer_prefix %}
