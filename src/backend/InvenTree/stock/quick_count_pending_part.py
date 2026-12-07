@@ -104,6 +104,47 @@ def _notification_targets(plugin) -> list:
     return list(User.objects.filter(is_active=True, is_superuser=True))
 
 
+def _expand_notification_target_users(targets) -> set:
+    """Resolve plugin/group/user targets to a set of user instances."""
+    from users.models import Owner
+
+    User = get_user_model()
+    target_users: set = set()
+
+    for target in targets or []:
+        if target is None:
+            continue
+        if isinstance(target, User):
+            target_users.add(target)
+        elif isinstance(target, Group):
+            target_users.update(
+                User.objects.filter(groups__name=target.name, is_active=True)
+            )
+        elif isinstance(target, Owner):
+            for owner in target.get_related_owners(include_group=False):
+                if owner.owner and owner.owner.is_active:
+                    target_users.add(owner.owner)
+    return target_users
+
+
+def pending_part_notification_target_exclude(actor, plugin) -> set:
+    """Return users to exclude from pending-part review alerts.
+
+    Recipients come from ``PENDING_PART_NOTIFY_GROUP`` when set (and valid),
+    otherwise active superusers. The counting user is excluded when at least one
+    other recipient exists so operators are not alerted for their own counts.
+    When exclusion would notify nobody (typical solo superuser instance), the
+    actor is included so the review still appears in the notification bell.
+    """
+    expanded = _expand_notification_target_users(_notification_targets(plugin))
+    if not expanded:
+        return set()
+    others = {user for user in expanded if user.pk != actor.pk}
+    if others:
+        return {actor}
+    return set()
+
+
 def _record_pending_metadata(
     part: Part,
     *,
@@ -155,10 +196,83 @@ def notify_pending_part_review(
         part,
         category,
         targets=_notification_targets(plugin),
-        target_exclude=user,
+        target_exclude=pending_part_notification_target_exclude(user, plugin),
         context=context,
         check_recent=False,
     )
+
+
+def _send_pending_part_review_notification_safe(
+    *,
+    part_pk: int,
+    user_pk: int,
+    ipn: str,
+    location_pk: int,
+    quantity: float,
+    order_ref: str,
+) -> None:
+    """Deliver pending-part notification; failures are logged and never propagated."""
+    plugin = _shop_floor_plugin()
+    if plugin is None:
+        return
+
+    User = get_user_model()
+    try:
+        part = Part.objects.get(pk=part_pk)
+        actor = User.objects.get(pk=user_pk)
+    except (Part.DoesNotExist, User.DoesNotExist):
+        logger.warning(
+            'quick_count_pending_part_notification_skipped',
+            part_pk=part_pk,
+            user_pk=user_pk,
+        )
+        return
+
+    try:
+        notify_pending_part_review(
+            part,
+            user=actor,
+            ipn=ipn,
+            plugin=plugin,
+            location_pk=location_pk,
+            quantity=quantity,
+            order_ref=order_ref,
+        )
+    except Exception:
+        logger.exception(
+            'quick_count_pending_part_notification_failed',
+            part_pk=part_pk,
+            ipn=ipn,
+            user_pk=user_pk,
+        )
+
+
+def schedule_pending_part_review_notification(
+    *,
+    part: Part,
+    user,
+    ipn: str,
+    plugin,
+    location_pk: int,
+    quantity: float,
+    order_ref: str,
+) -> bool:
+    """Queue pending-part notification after the surrounding transaction commits."""
+    will_attempt = bool(
+        _expand_notification_target_users(_notification_targets(plugin))
+    )
+
+    transaction.on_commit(
+        lambda: _send_pending_part_review_notification_safe(
+            part_pk=part.pk,
+            user_pk=user.pk,
+            ipn=ipn,
+            location_pk=location_pk,
+            quantity=quantity,
+            order_ref=order_ref,
+        )
+    )
+    return will_attempt
 
 
 @transaction.atomic
@@ -226,8 +340,8 @@ def quick_count_add_with_pending_part(
         notes=notes,
     )
 
-    notified = notify_pending_part_review(
-        part,
+    notified = schedule_pending_part_review_notification(
+        part=part,
         user=user,
         ipn=sanitized,
         plugin=plugin,
@@ -286,8 +400,10 @@ __all__ = [
     'PendingPartIpnError',
     'get_or_create_pending_category',
     'notify_pending_part_review',
+    'pending_part_notification_target_exclude',
     'pending_parts_list_path',
     'pick_unmatched_part_ipn',
     'quick_count_add_with_pending_part',
+    'schedule_pending_part_review_notification',
     'validate_pending_part_ipn',
 ]

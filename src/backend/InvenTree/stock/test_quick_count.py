@@ -10,6 +10,7 @@ from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
+from common.models import NotificationMessage
 from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part, PartCategory
 from plugin import registry
@@ -27,14 +28,17 @@ PLUGIN_SLUG = 'shopfloorbarcode'
 QUICK_COUNT_URL = '/plugin/shopfloorbarcode/quick-count/'
 
 
-def _post_quick_count(user, payload: dict, *, expected_code: int = 200) -> dict:
+def _post_quick_count(
+    test_case, user, payload: dict, *, expected_code: int = 200
+) -> dict:
     """POST the plugin quick-count view (session-auth, JSON body)."""
     factory = RequestFactory()
     request = factory.post(
         QUICK_COUNT_URL, data=json.dumps(payload), content_type='application/json'
     )
     request.user = user
-    response = ShopFloorQuickCountView.as_view()(request)
+    with test_case.captureOnCommitCallbacks(execute=True):
+        response = ShopFloorQuickCountView.as_view()(request)
     if response.status_code != expected_code:
         raise AssertionError(
             f'quick-count status {response.status_code}, body={response.content!r}'
@@ -169,6 +173,7 @@ class QuickCountOrderRefFlowTests(InvenTreeAPITestCase):
     def test_create_metadata_add_again_then_subtract(self):
         """Quick Count endpoint: create, order_ref, add again, subtract."""
         rsp = _post_quick_count(
+            self,
             self.user,
             {
                 'mode': 'add',
@@ -187,6 +192,7 @@ class QuickCountOrderRefFlowTests(InvenTreeAPITestCase):
         self.assertEqual(match_pk, stock_pk)
 
         _post_quick_count(
+            self,
             self.user,
             {
                 'mode': 'add',
@@ -200,6 +206,7 @@ class QuickCountOrderRefFlowTests(InvenTreeAPITestCase):
         self.assertEqual(item.quantity, 8)
 
         sub = _post_quick_count(
+            self,
             self.user,
             {
                 'mode': 'subtract',
@@ -296,6 +303,7 @@ class QuickCountServerConcurrencyTests(InvenTreeAPITestCase):
     def test_sequential_subtract_insufficient_after_first(self):
         """Second subtract fails when the first already consumed stock."""
         _post_quick_count(
+            self,
             self.user,
             {
                 'mode': 'subtract',
@@ -309,6 +317,7 @@ class QuickCountServerConcurrencyTests(InvenTreeAPITestCase):
         self.assertEqual(self.item.quantity, 2)
 
         rsp = _post_quick_count(
+            self,
             self.user,
             {
                 'mode': 'subtract',
@@ -391,7 +400,7 @@ class QuickCountPendingPartTests(InvenTreeAPITestCase):
     def test_create_pending_part_adds_stock_and_metadata(self, mock_notify):
         """Unknown IPN creates a placeholder part and adds stock."""
         mock_notify.return_value = True
-        rsp = _post_quick_count(self.user, self._pending_payload())
+        rsp = _post_quick_count(self, self.user, self._pending_payload())
         self.assertTrue(rsp['pending'])
         self.assertTrue(rsp['pending_part_created'])
         self.assertEqual(rsp['pending_part_ipn'], self.SYNTH_IPN)
@@ -411,8 +420,8 @@ class QuickCountPendingPartTests(InvenTreeAPITestCase):
     def test_reuse_existing_pending_placeholder(self, mock_notify):
         """Second count reuses the same placeholder IPN in the pending category."""
         mock_notify.return_value = True
-        first = _post_quick_count(self.user, self._pending_payload())
-        second = _post_quick_count(self.user, self._pending_payload(quantity=1))
+        first = _post_quick_count(self, self.user, self._pending_payload())
+        second = _post_quick_count(self, self.user, self._pending_payload(quantity=1))
         self.assertTrue(first['pending_part_created'])
         self.assertFalse(second['pending_part_created'])
         self.assertEqual(first['part']['pk'], second['part']['pk'])
@@ -421,13 +430,14 @@ class QuickCountPendingPartTests(InvenTreeAPITestCase):
     def test_subtract_with_create_pending_blocked(self):
         """Subtract cannot create placeholder parts."""
         rsp = _post_quick_count(
-            self.user, self._pending_payload(mode='subtract'), expected_code=400
+            self, self.user, self._pending_payload(mode='subtract'), expected_code=400
         )
         self.assertEqual(rsp['error'], 'pending_part_add_only')
 
     def test_invalid_ipn_rejected(self):
         """Unsafe IPN values are rejected before any database writes."""
         rsp = _post_quick_count(
+            self,
             self.user,
             self._pending_payload(pending_part_ipn='bad ipn!'),
             expected_code=400,
@@ -440,7 +450,9 @@ class QuickCountPendingPartTests(InvenTreeAPITestCase):
 
         User = get_user_model()
         denied = User.objects.create_user('qc-denied', 'denied@example.com', 'pass')
-        rsp = _post_quick_count(denied, self._pending_payload(), expected_code=403)
+        rsp = _post_quick_count(
+            self, denied, self._pending_payload(), expected_code=403
+        )
         self.assertEqual(rsp['error'], 'permission_denied')
 
     @patch('stock.quick_count_pending_part.trigger_notification')
@@ -451,7 +463,7 @@ class QuickCountPendingPartTests(InvenTreeAPITestCase):
         group = Group.objects.create(name='QC-Pending-Notify')
         plugin.set_setting('PENDING_PART_NOTIFY_GROUP', group.name)
         try:
-            _post_quick_count(self.user, self._pending_payload())
+            _post_quick_count(self, self.user, self._pending_payload())
             targets = mock_notify.call_args.kwargs.get('targets') or []
             self.assertTrue(any(getattr(t, 'pk', None) == group.pk for t in targets))
         finally:
@@ -462,3 +474,76 @@ class QuickCountPendingPartTests(InvenTreeAPITestCase):
         with self.assertRaises(ValueError):
             validate_pending_part_ipn('x' * 101)
         self.assertEqual(validate_pending_part_ipn(' ABC-123 '), 'ABC-123')
+
+    def test_pending_part_creates_ui_notification(self):
+        """End-to-end: bell notification is created and stock persists."""
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        reviewer = User.objects.create_user(
+            'qc-pending-reviewer',
+            'reviewer@example.com',
+            'pass',
+            is_superuser=True,
+            is_staff=True,
+        )
+        category = 'shopfloorbarcode.pending_part_review'
+        ipn = 'SYNTH-NOTIFY-E2E-01'
+        NotificationMessage.objects.filter(category=category).delete()
+
+        rsp = _post_quick_count(
+            self, self.user, self._pending_payload(pending_part_ipn=ipn)
+        )
+        self.assertTrue(rsp['pending'])
+        part = Part.objects.get(pk=rsp['part']['pk'])
+        item = StockItem.objects.get(pk=rsp['stock_item_pk'])
+        self.assertEqual(float(item.quantity), 2)
+
+        reviewer_msgs = NotificationMessage.objects.filter(
+            category=category, user=reviewer
+        )
+        self.assertEqual(reviewer_msgs.count(), 1)
+        self.assertEqual(reviewer_msgs.first().target_object_id, str(part.pk))
+        self.assertFalse(
+            NotificationMessage.objects.filter(
+                category=category, user=self.user
+            ).exists()
+        )
+
+    def test_sole_superuser_actor_still_notified(self):
+        """When the actor is the only superuser recipient, they still get the bell alert."""
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        User.objects.filter(is_superuser=True).exclude(pk=self.user.pk).update(
+            is_superuser=False
+        )
+        self.user.is_superuser = True
+        self.user.save()
+
+        category = 'shopfloorbarcode.pending_part_review'
+        ipn = 'SYNTH-SOLE-SU-01'
+        NotificationMessage.objects.filter(category=category).delete()
+
+        _post_quick_count(self, self.user, self._pending_payload(pending_part_ipn=ipn))
+        self.assertEqual(
+            NotificationMessage.objects.filter(
+                category=category, user=self.user
+            ).count(),
+            1,
+        )
+
+    @patch('stock.quick_count_pending_part.trigger_notification')
+    def test_notification_failure_does_not_roll_back_stock(self, mock_notify):
+        """A post-commit notification error must not undo the pending part or stock."""
+        mock_notify.side_effect = RuntimeError('notify blew up')
+        ipn = 'SYNTH-NOTIFY-FAIL-01'
+        rsp = _post_quick_count(
+            self, self.user, self._pending_payload(pending_part_ipn=ipn)
+        )
+        self.assertTrue(rsp['pending'])
+        part = Part.objects.get(IPN=ipn)
+        item = StockItem.objects.get(pk=rsp['stock_item_pk'])
+        self.assertEqual(float(item.quantity), 2)
+        self.assertTrue(part.get_metadata(METADATA_FLAG))
+        mock_notify.assert_called()
