@@ -3,16 +3,19 @@
 import json
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
+from unittest.mock import patch
 
+from django.contrib.auth.models import Group
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
 from InvenTree.unit_test import InvenTreeAPITestCase
-from part.models import Part
+from part.models import Part, PartCategory
 from plugin import registry
 from plugin.builtin.barcodes.shop_floor_barcode import ShopFloorQuickCountView
 from stock.models import StockItem, StockLocation
+from stock.quick_count_pending_part import METADATA_FLAG, validate_pending_part_ipn
 from stock.quick_count_service import quick_count_add, quick_count_subtract
 from stock.quick_count_subtract_plan import (
     InsufficientStockError,
@@ -353,3 +356,109 @@ class QuickCountServerConcurrencyTests(InvenTreeAPITestCase):
         )
         item = StockItem.objects.get(pk=rsp['stock_item_pk'])
         self.assertEqual(item.get_metadata('order_ref'), order)
+
+
+class QuickCountPendingPartTests(InvenTreeAPITestCase):
+    """Placeholder parts when Quick Count scans an unknown IPN."""
+
+    roles = ['part.view', 'stock.view', 'stock.add', 'stock.change']
+
+    SYNTH_IPN = 'SNAP-IPN-PENDING-77'
+    ORDER = 'FAB0099111-001-0101'
+
+    @classmethod
+    def setUpTestData(cls):
+        """Enable shop-floor plugin and seed location for pending-part tests."""
+        super().setUpTestData()
+        registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
+        cls.location = StockLocation.objects.create(name='BIN-PENDING-QC')
+
+    def _pending_payload(self, **overrides):
+        body = {
+            'mode': 'add',
+            'create_pending_part': True,
+            'pending_part_ipn': self.SYNTH_IPN,
+            'location': self.location.pk,
+            'quantity': 2,
+            'order_ref': self.ORDER,
+            'notes': 'pending quick count',
+            'source': 'unit_test',
+        }
+        body.update(overrides)
+        return body
+
+    @patch('stock.quick_count_pending_part.trigger_notification')
+    def test_create_pending_part_adds_stock_and_metadata(self, mock_notify):
+        """Unknown IPN creates a placeholder part and adds stock."""
+        mock_notify.return_value = True
+        rsp = _post_quick_count(self.user, self._pending_payload())
+        self.assertTrue(rsp['pending'])
+        self.assertTrue(rsp['pending_part_created'])
+        self.assertEqual(rsp['pending_part_ipn'], self.SYNTH_IPN)
+
+        part = Part.objects.get(pk=rsp['part']['pk'])
+        self.assertEqual(part.IPN, self.SYNTH_IPN)
+        self.assertTrue(part.get_metadata(METADATA_FLAG))
+        category = PartCategory.objects.get(pk=rsp['pending_category_pk'])
+        self.assertEqual(part.category_id, category.pk)
+
+        item = StockItem.objects.get(pk=rsp['stock_item_pk'])
+        self.assertEqual(float(item.quantity), 2)
+        self.assertEqual(item.get_metadata('order_ref'), self.ORDER)
+        mock_notify.assert_called()
+
+    @patch('stock.quick_count_pending_part.trigger_notification')
+    def test_reuse_existing_pending_placeholder(self, mock_notify):
+        """Second count reuses the same placeholder IPN in the pending category."""
+        mock_notify.return_value = True
+        first = _post_quick_count(self.user, self._pending_payload())
+        second = _post_quick_count(self.user, self._pending_payload(quantity=1))
+        self.assertTrue(first['pending_part_created'])
+        self.assertFalse(second['pending_part_created'])
+        self.assertEqual(first['part']['pk'], second['part']['pk'])
+        self.assertEqual(Part.objects.filter(IPN__iexact=self.SYNTH_IPN).count(), 1)
+
+    def test_subtract_with_create_pending_blocked(self):
+        """Subtract cannot create placeholder parts."""
+        rsp = _post_quick_count(
+            self.user, self._pending_payload(mode='subtract'), expected_code=400
+        )
+        self.assertEqual(rsp['error'], 'pending_part_add_only')
+
+    def test_invalid_ipn_rejected(self):
+        """Unsafe IPN values are rejected before any database writes."""
+        rsp = _post_quick_count(
+            self.user,
+            self._pending_payload(pending_part_ipn='bad ipn!'),
+            expected_code=400,
+        )
+        self.assertEqual(rsp['error'], 'ipn_invalid_characters')
+
+    def test_permission_denied_without_stock_add(self):
+        """Same stock add/change gate as normal quick-count add."""
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        denied = User.objects.create_user('qc-denied', 'denied@example.com', 'pass')
+        rsp = _post_quick_count(denied, self._pending_payload(), expected_code=403)
+        self.assertEqual(rsp['error'], 'permission_denied')
+
+    @patch('stock.quick_count_pending_part.trigger_notification')
+    def test_notify_group_setting(self, mock_notify):
+        """Configured notify group is passed to trigger_notification."""
+        mock_notify.return_value = True
+        plugin = registry.get_plugin(PLUGIN_SLUG)
+        group = Group.objects.create(name='QC-Pending-Notify')
+        plugin.set_setting('PENDING_PART_NOTIFY_GROUP', group.name)
+        try:
+            _post_quick_count(self.user, self._pending_payload())
+            targets = mock_notify.call_args.kwargs.get('targets') or []
+            self.assertTrue(any(getattr(t, 'pk', None) == group.pk for t in targets))
+        finally:
+            plugin.set_setting('PENDING_PART_NOTIFY_GROUP', '')
+
+    def test_validate_ipn_helper(self):
+        """Sanitizer enforces length and charset."""
+        with self.assertRaises(ValueError):
+            validate_pending_part_ipn('x' * 101)
+        self.assertEqual(validate_pending_part_ipn(' ABC-123 '), 'ABC-123')

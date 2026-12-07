@@ -21,7 +21,10 @@ const requiredMsgids = [
   'Snap location',
   'Snap MO/SO',
   'Retake photo',
-  'Camera timed out'
+  'Camera timed out',
+  'Count anyway and flag for admin',
+  'Flagged for review',
+  'Subtract needs an existing part in the database'
 ];
 
 const missing = requiredMsgids.filter((msgid) => {

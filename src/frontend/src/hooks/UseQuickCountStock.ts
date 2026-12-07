@@ -32,6 +32,12 @@ type QuickCountAdjustResponse =
       action: 'created' | 'added';
       stock_item_pk: number;
       order_ref?: string | null;
+      pending?: boolean;
+      pending_part_created?: boolean;
+      pending_part_ipn?: string;
+      pending_parts_url?: string;
+      pending_category_pk?: number;
+      part?: QuickCountPart;
     }
   | {
       order_fallback: boolean;
@@ -41,21 +47,35 @@ type QuickCountAdjustResponse =
 
 async function postQuickCountAdjust(body: {
   mode: 'add' | 'subtract';
-  partPk: number;
+  partPk?: number;
   locationPk: number;
   orderRef: string;
   quantity: number;
   note?: string;
+  createPendingPart?: boolean;
+  pendingPartIpn?: string;
+  source?: string;
 }): Promise<QuickCountAdjustResponse> {
+  const payload: Record<string, unknown> = {
+    mode: body.mode,
+    location: body.locationPk,
+    order_ref: body.orderRef,
+    quantity: body.quantity,
+    notes: body.note ?? ''
+  };
+
+  if (body.createPendingPart) {
+    payload.create_pending_part = true;
+    payload.pending_part_ipn = body.pendingPartIpn ?? '';
+    if (body.source) {
+      payload.source = body.source;
+    }
+  } else if (body.partPk != null) {
+    payload.part = body.partPk;
+  }
+
   try {
-    const response = await api.post(SHOPFLOOR_QUICK_COUNT_URL, {
-      mode: body.mode,
-      part: body.partPk,
-      location: body.locationPk,
-      order_ref: body.orderRef,
-      quantity: body.quantity,
-      notes: body.note ?? ''
-    });
+    const response = await api.post(SHOPFLOOR_QUICK_COUNT_URL, payload);
     return response.data ?? {};
   } catch (error: any) {
     const data = error?.response?.data;
@@ -69,16 +89,35 @@ async function postQuickCountAdjust(body: {
   }
 }
 
+export type QuickCountAddStockResult = {
+  action: 'created' | 'added';
+  pending?: boolean;
+  pendingPartCreated?: boolean;
+  pendingPartIpn?: string;
+  pendingPartsUrl?: string;
+  part?: QuickCountPart;
+};
+
 export async function quickCountAddStock(options: {
-  partPk: number;
+  partPk?: number;
   locationPk: number;
   orderRef: string;
   quantity: number;
   note?: string;
-}): Promise<'created' | 'added'> {
+  createPendingPart?: boolean;
+  pendingPartIpn?: string;
+  source?: string;
+}): Promise<QuickCountAddStockResult> {
   const result = await postQuickCountAdjust({ ...options, mode: 'add' });
   if ('action' in result) {
-    return result.action;
+    return {
+      action: result.action,
+      pending: result.pending,
+      pendingPartCreated: result.pending_part_created,
+      pendingPartIpn: result.pending_part_ipn,
+      pendingPartsUrl: result.pending_parts_url,
+      part: result.part
+    };
   }
   throw new Error('quick_count_add_unexpected_response');
 }
