@@ -99,10 +99,7 @@ export function QuickCountOrderRefField({
       )}
       {orderRefTextHint && !orderRef.trim() && (
         <Text size='xs' c='dimmed'>
-          {t({
-            message: 'Read "{hint}" — enter MO if correct',
-            values: { hint: orderRefTextHint }
-          })}
+          {t`Read "${orderRefTextHint}" — enter MO if correct`}
         </Text>
       )}
     </Stack>
