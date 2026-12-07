@@ -8,7 +8,12 @@ import {
   useRef
 } from 'react';
 
-export type QuickCountScanTarget = 'placard' | 'location' | 'order' | 'qty';
+export type QuickCountScanTarget =
+  | 'placard'
+  | 'part'
+  | 'location'
+  | 'order'
+  | 'qty';
 
 export type QuickCountScannerContextValue = {
   scanTarget: QuickCountScanTarget;

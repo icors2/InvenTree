@@ -27,6 +27,7 @@ from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
 from plugin.builtin.barcodes.snap_debug_capture import save_snap_debug_capture
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
+from stock.quick_count_find import execute_quick_count_find
 from stock.quick_count_pending_part import (
     PendingPartIpnError,
     get_or_create_pending_category,
@@ -402,6 +403,40 @@ class ShopFloorQuickCountView(View):
         return JsonResponse(result)
 
 
+class ShopFloorFindView(View):
+    """Read-only Quick Count Find: list in-stock rows by part, MO/SO, or location."""
+
+    http_method_names = ['post']
+
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Require a logged-in session."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        """Resolve a Find query and return grouped in-stock rows."""
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'authentication_required'}, status=401)
+
+        if not (
+            check_user_permission(request.user, StockItem, 'view')
+            and check_user_permission(request.user, Part, 'view')
+            and check_user_permission(request.user, StockLocation, 'view')
+        ):
+            return JsonResponse({'error': 'permission_denied'}, status=403)
+
+        try:
+            body = json.loads(request.body.decode() or '{}')
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({'error': 'invalid_json'}, status=400)
+
+        search_type = body.get('search_type', '')
+        query = str(body.get('query') or '')
+
+        payload, status = execute_quick_count_find(search_type, query)
+        return JsonResponse(payload, status=status)
+
+
 class ShopFloorPendingPartsView(View):
     """Return the parts-list filter for placeholder parts awaiting review."""
 
@@ -439,7 +474,7 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
         'Match part IPN barcodes, stock location name labels, and '
         'manufacturing/sales order line references from shop floor placards'
     )
-    VERSION = '1.3.0'
+    VERSION = '1.4.0'
     AUTHOR = _("Chris O'Neal InvenTree fork")
 
     # After internal InvenTree barcodes, before supplier-specific plugins.
@@ -569,4 +604,5 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 ShopFloorPendingPartsView.as_view(),
                 name='pending-parts',
             ),
+            path('find/', ShopFloorFindView.as_view(), name='find'),
         ]

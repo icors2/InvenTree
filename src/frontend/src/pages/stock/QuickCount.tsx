@@ -7,15 +7,19 @@ import {
 import { ApiEndpoints, ModelType, UserRoles, apiUrl } from '@lib/index';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { Alert, Button, Card, Group, Stack, Text } from '@mantine/core';
+import { Alert, Button, Card, Group, Stack, Tabs, Text } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../App';
 import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
+import {
+  type QuickCountFindHandoff,
+  QuickCountFindPanel
+} from '../../components/quickcount/QuickCountFindPanel';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
 import { QuickCountOrderRefField } from '../../components/quickcount/QuickCountOrderRefField';
 import { QuickCountPendingPartsAdminHint } from '../../components/quickcount/QuickCountPendingPartsAdminHint';
@@ -51,7 +55,13 @@ import { useUserState } from '../../states/UserState';
 /** Keyboard wedge gap between back-to-back scans (ms). */
 const WEDGE_BURST_IDLE_MS = 500;
 
-function QuickCountWorkbench() {
+function QuickCountWorkbench({
+  findHandoff,
+  onFindHandoffApplied
+}: Readonly<{
+  findHandoff?: QuickCountFindHandoff | null;
+  onFindHandoffApplied?: () => void;
+}>) {
   const user = useUserState();
   const navigate = useNavigate();
   const { clearTargetScan } = useQuickCountScanner();
@@ -93,6 +103,7 @@ function QuickCountWorkbench() {
   const [locationScanError, setLocationScanError] = useState<
     string | undefined
   >();
+  const [systemQtyHint, setSystemQtyHint] = useState<number | null>(null);
 
   const orderRefInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
@@ -156,6 +167,28 @@ function QuickCountWorkbench() {
     },
     [setLocationPk]
   );
+
+  useEffect(() => {
+    if (!findHandoff) {
+      return;
+    }
+    setPart(findHandoff.part);
+    setUnknownPartIpn(null);
+    applyLocationPk(
+      findHandoff.locationPk,
+      findHandoff.locationName || findHandoff.locationPath
+    );
+    const normalizedOrder = findHandoff.orderRef.trim();
+    setOrderRef(normalizedOrder);
+    setOrderRefSource(normalizedOrder ? 'barcode' : null);
+    setOrderRefTextHint(null);
+    setQuantity('');
+    setUserEditedQty(true);
+    setUserEditedOrder(Boolean(normalizedOrder));
+    setSystemQtyHint(findHandoff.systemQuantity);
+    setScanError(undefined);
+    onFindHandoffApplied?.();
+  }, [findHandoff, onFindHandoffApplied, applyLocationPk]);
 
   useEffect(() => {
     if (!locationPk) {
@@ -316,6 +349,7 @@ function QuickCountWorkbench() {
     setUserEditedQty(false);
     setOnlyFillEmptyPlacardFields(false);
     setScanError(undefined);
+    setSystemQtyHint(null);
     setPlacardClearKey((key) => key + 1);
   }, []);
 
@@ -655,6 +689,15 @@ function QuickCountWorkbench() {
               orderInputRef={orderRefInputRef}
             />
 
+            {systemQtyHint != null && (
+              <Text size='sm' c='dimmed'>
+                <Trans>
+                  System quantity at this bin: {systemQtyHint} (enter your
+                  physical count below).
+                </Trans>
+              </Text>
+            )}
+
             <QuickCountQuantityField
               quantity={quantity}
               quantityInputRef={quantityInputRef}
@@ -705,6 +748,12 @@ function QuickCountWorkbench() {
 
 export default function QuickCount() {
   const user = useUserState();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') === 'find' ? 'find' : 'count';
+  const [activeTab, setActiveTab] = useState<'count' | 'find'>(initialTab);
+  const [findHandoff, setFindHandoff] = useState<QuickCountFindHandoff | null>(
+    null
+  );
   const [scanTarget, setScanTarget] = useState<QuickCountScanTarget>('placard');
   const [cameraAvailable, setCameraAvailable] = useState(true);
   const canUsePage = useMemo(
@@ -738,7 +787,43 @@ export default function QuickCount() {
         cameraAvailable={cameraAvailable}
         setCameraAvailable={setCameraAvailable}
       >
-        <QuickCountWorkbench />
+        <Tabs
+          value={activeTab}
+          onChange={(value) => {
+            const next = (value ?? 'count') as 'count' | 'find';
+            setActiveTab(next);
+            if (next === 'find') {
+              setSearchParams({ tab: 'find' }, { replace: true });
+            } else {
+              setSearchParams({}, { replace: true });
+            }
+          }}
+        >
+          <Tabs.List mb='md'>
+            <Tabs.Tab value='count'>
+              <Trans>Count</Trans>
+            </Tabs.Tab>
+            <Tabs.Tab value='find'>
+              <Trans>Find</Trans>
+            </Tabs.Tab>
+          </Tabs.List>
+
+          <Tabs.Panel value='count'>
+            <QuickCountWorkbench
+              findHandoff={findHandoff}
+              onFindHandoffApplied={() => setFindHandoff(null)}
+            />
+          </Tabs.Panel>
+          <Tabs.Panel value='find'>
+            <QuickCountFindPanel
+              onSelectRow={(handoff) => {
+                setFindHandoff(handoff);
+                setActiveTab('count');
+                setSearchParams({}, { replace: true });
+              }}
+            />
+          </Tabs.Panel>
+        </Tabs>
       </QuickCountScannerProvider>
     </>
   );

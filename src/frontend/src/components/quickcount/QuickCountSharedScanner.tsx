@@ -39,6 +39,7 @@ const TARGET_BANNER: Record<
   Exclude<QuickCountScanTarget, 'placard'>,
   string
 > = {
+  part: t`Snap or scan part IPN — camera above`,
   location: t`Snap or scan location — camera above`,
   order: t`Snap or scan MO/SO — camera above`,
   qty: t`Snap placard to read quantity — camera above`
@@ -151,7 +152,7 @@ export function QuickCountSharedScanner({
 
   const expectForTarget = (
     target: QuickCountScanTarget
-  ): 'placard' | 'location' | 'order' | 'qty' => {
+  ): 'placard' | 'part' | 'location' | 'order' | 'qty' => {
     if (target === 'placard') {
       return 'placard';
     }
