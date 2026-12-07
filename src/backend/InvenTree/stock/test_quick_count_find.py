@@ -136,6 +136,17 @@ class QuickCountFindTests(InvenTreeAPITestCase):
         )
         self.assertEqual(empty['error'], 'empty_query')
 
+    def test_non_object_json_body(self):
+        """JSON arrays or null must not produce a server error."""
+        factory = RequestFactory()
+        for raw in ('null', '[]', '"text"'):
+            request = factory.post(FIND_URL, data=raw, content_type='application/json')
+            request.user = self.user
+            response = ShopFloorFindView.as_view()(request)
+            self.assertEqual(response.status_code, 400)
+            data = json.loads(response.content.decode())
+            self.assertEqual(data['error'], 'invalid_json')
+
     def test_part_search_case_insensitive(self):
         """Part IPN lookup is case-insensitive exact match."""
         data = _post_find(
@@ -151,6 +162,18 @@ class QuickCountFindTests(InvenTreeAPITestCase):
         )
         self.assertEqual(miss['error'], 'part_not_found')
         self.assertEqual(miss['results'], [])
+
+    def test_decimal_quantity_aggregation(self):
+        """Grouped quantities sum with decimal arithmetic, not float drift."""
+        loc = StockLocation.objects.create(name='Decimal Bin')
+        for _ in range(3):
+            StockItem.objects.create(part=self.part, location=loc, quantity=0.1)
+        data = _post_find(
+            self, self.user, {'search_type': 'location', 'query': 'Decimal Bin'}
+        )
+        self.assertIsNone(data['error'])
+        self.assertEqual(len(data['results']), 1)
+        self.assertEqual(data['results'][0]['quantity'], 0.3)
 
     def test_part_grouping_untagged_and_order(self):
         """Rows aggregate per location and order_ref metadata."""

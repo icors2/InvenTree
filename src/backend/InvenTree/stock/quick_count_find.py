@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Literal
 
 from django.db.models import Q
@@ -74,6 +75,11 @@ def _part_dict(part: Part, pending: bool) -> dict[str, Any]:
     return {'pk': part.pk, 'IPN': part.IPN or '', 'name': part.name, 'pending': pending}
 
 
+def _quantity_for_response(total: Decimal) -> float:
+    """Return a JSON-safe float without binary-float aggregation artifacts."""
+    return float(total)
+
+
 def _in_stock_queryset():
     return (
         StockItem.objects
@@ -95,7 +101,7 @@ def _aggregate_rows(
     items: list[StockItem], pending_category_pk: int | None
 ) -> list[FindResultRow]:
     groups: dict[tuple[int, int, str | None], dict[str, Any]] = defaultdict(
-        lambda: {'quantity': 0.0, 'updated': None, 'mock': False, 'item': None}
+        lambda: {'quantity': Decimal('0'), 'updated': None, 'mock': False, 'item': None}
     )
 
     for item in items:
@@ -104,7 +110,7 @@ def _aggregate_rows(
         meta_ref = normalize_order_ref(item.get_metadata('order_ref'))
         key = (item.location_id, item.part_id, meta_ref or None)
         bucket = groups[key]
-        bucket['quantity'] += float(item.quantity)
+        bucket['quantity'] += Decimal(str(item.quantity))
         bucket['item'] = item
         if item.updated:
             prev = bucket['updated']
@@ -129,7 +135,7 @@ def _aggregate_rows(
                 part_name=part.name,
                 part_pending=_part_pending(part, pending_category_pk),
                 order_ref=order_ref,
-                quantity=bucket['quantity'],
+                quantity=_quantity_for_response(bucket['quantity']),
                 updated=updated,
                 mock=bucket['mock'],
             )

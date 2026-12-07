@@ -430,6 +430,9 @@ class ShopFloorFindView(View):
         except (json.JSONDecodeError, UnicodeDecodeError):
             return JsonResponse({'error': 'invalid_json'}, status=400)
 
+        if not isinstance(body, dict):
+            return JsonResponse({'error': 'invalid_json'}, status=400)
+
         search_type = body.get('search_type', '')
         query = str(body.get('query') or '')
 
