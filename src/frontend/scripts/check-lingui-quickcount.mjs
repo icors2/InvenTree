@@ -24,13 +24,22 @@ const requiredMsgids = [
   'Camera timed out',
   'Count anyway and flag for admin',
   'Flagged for review',
-  'Subtract needs an existing part in the database'
+  'Subtract needs an existing part in the database',
+  'Read from text — check it'
 ];
+
+const requiredFragments = ['Read \\"{hint}\\" — enter MO if correct'];
 
 const missing = requiredMsgids.filter((msgid) => {
   const needle = `msgid "${msgid}"`;
   return !po.includes(needle);
 });
+
+for (const fragment of requiredFragments) {
+  if (!po.includes(fragment)) {
+    missing.push(fragment.replace(/\\"/g, '"'));
+  }
+}
 
 if (missing.length > 0) {
   console.error('Missing Lingui msgids in en/messages.po:\n');

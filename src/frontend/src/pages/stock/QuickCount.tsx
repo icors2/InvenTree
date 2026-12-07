@@ -70,6 +70,10 @@ function QuickCountWorkbench() {
     defaultValue: sessionSeed?.locationPk ?? null
   });
   const [orderRef, setOrderRef] = useState(() => sessionSeed?.orderRef ?? '');
+  const [orderRefSource, setOrderRefSource] = useState<
+    'barcode' | 'text' | null
+  >(null);
+  const [orderRefTextHint, setOrderRefTextHint] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number | ''>(
     () => sessionSeed?.quantity ?? 1
   );
@@ -256,12 +260,24 @@ function QuickCountWorkbench() {
         applyLocationPk(resolvedLocation.pk, resolvedLocation.name);
       }
 
-      if (
-        fillOrder &&
-        result.order_ref &&
-        (!onlyFillEmpty || (!orderRef.trim() && !userEditedOrder))
-      ) {
-        applyOrderRef(result.order_ref);
+      if (fillOrder) {
+        if (
+          result.order_ref &&
+          (!onlyFillEmpty || (!orderRef.trim() && !userEditedOrder))
+        ) {
+          applyOrderRef(result.order_ref);
+          setOrderRefSource(result.order_ref_source ?? 'barcode');
+          setOrderRefTextHint(null);
+        } else if (
+          result.order_ref_text_hint &&
+          (!onlyFillEmpty || (!orderRef.trim() && !userEditedOrder))
+        ) {
+          setOrderRefSource(null);
+          setOrderRefTextHint(result.order_ref_text_hint);
+        } else if (!onlyFillEmpty) {
+          setOrderRefSource(null);
+          setOrderRefTextHint(null);
+        }
       }
       if (
         fillQty &&
@@ -292,6 +308,8 @@ function QuickCountWorkbench() {
     setPart(null);
     setUnknownPartIpn(null);
     setOrderRef('');
+    setOrderRefSource(null);
+    setOrderRefTextHint(null);
     setQuantity(1);
     setQuantityOcrHighlight(false);
     setUserEditedOrder(false);
@@ -621,11 +639,19 @@ function QuickCountWorkbench() {
 
             <QuickCountOrderRefField
               orderRef={orderRef}
+              orderRefSource={orderRefSource}
+              orderRefTextHint={orderRefTextHint}
               onOrderRefChange={(value) => {
                 setUserEditedOrder(true);
+                setOrderRefSource(null);
+                setOrderRefTextHint(null);
                 setOrderRef(value);
               }}
-              onOrderResolved={applyOrderRef}
+              onOrderResolved={(value) => {
+                setOrderRefSource('barcode');
+                setOrderRefTextHint(null);
+                applyOrderRef(value);
+              }}
               orderInputRef={orderRefInputRef}
             />
 

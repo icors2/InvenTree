@@ -43,7 +43,7 @@ from users.permissions import check_user_permission
 
 logger = structlog.get_logger('inventree')
 
-DEFAULT_ORDER_REF_REGEX = r'^[A-Z]{2,8}\d{7}-\d{3}-\d{2,4}$'
+DEFAULT_ORDER_REF_REGEX = r'^[A-Z]{2,8}\d{6,7}-\d{3}(?:-\d{2,4})?$'
 
 
 def normalize_barcode(barcode_data: str) -> str:

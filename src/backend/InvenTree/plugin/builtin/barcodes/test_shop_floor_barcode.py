@@ -37,6 +37,8 @@ class ShopFloorBarcodeHelperTests(InvenTreeAPITestCase):
         self.assertTrue(matches_order_ref('FAB0018526-003-01', regex))
         self.assertTrue(matches_order_ref('FIT0027362-002-0101', regex))
         self.assertTrue(matches_order_ref('FIT0027362-002-01', regex))
+        self.assertTrue(matches_order_ref('ABCD000123-012-0101', regex))
+        self.assertTrue(matches_order_ref('ABC0001234-007', regex))
 
         self.assertTrue(matches_order_ref('fab0018526-003-01', regex))
         self.assertFalse(matches_order_ref('ANX70LFT-P01', regex))
@@ -164,7 +166,8 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
         data = self.scan('ORD-42')
         self.assertEqual(data['order_ref'], 'ORD-42')
 
-        self.scan('FAB0018526-003-01', expected_code=400)
+        # Does not match custom order regex or pending-part IPN charset
+        self.scan('badscan!', expected_code=400)
 
         plugin.set_setting('ORDER_REF_REGEX', DEFAULT_ORDER_REF_REGEX)
 
