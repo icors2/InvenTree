@@ -190,6 +190,12 @@ def read_placard_still(
             if part and check_user_permission(user, Part, 'view'):
                 payload['part'] = part.format_matched_response(user=user)
                 break
+        if 'part' not in payload:
+            from stock.quick_count_pending_part import pick_unmatched_part_ipn
+
+            unmatched = pick_unmatched_part_ipn(texts, order_regex)
+            if unmatched:
+                payload['unmatched_part_ipn'] = unmatched
 
     if expect in (None, 'location', 'placard'):
         for text in texts:

@@ -23,6 +23,7 @@ export type ReadPlacardResult = {
     IPN?: string;
     thumbnail?: string | null;
   };
+  unmatched_part_ipn?: string;
   stocklocation?: {
     pk: number;
     name: string;

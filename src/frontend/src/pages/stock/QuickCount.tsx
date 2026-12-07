@@ -18,6 +18,7 @@ import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
 import { QuickCountOrderRefField } from '../../components/quickcount/QuickCountOrderRefField';
+import { QuickCountPendingPartsAdminHint } from '../../components/quickcount/QuickCountPendingPartsAdminHint';
 import { QuickCountQuantityField } from '../../components/quickcount/QuickCountQuantityField';
 import {
   type QuickCountScanTarget,
@@ -63,6 +64,7 @@ function QuickCountWorkbench() {
   const [part, setPart] = useState<QuickCountPart | null>(
     () => sessionSeed?.part ?? null
   );
+  const [unknownPartIpn, setUnknownPartIpn] = useState<string | null>(null);
   const [locationPk, setLocationPk] = useLocalStorage<number | null>({
     key: 'quick-count-last-location',
     defaultValue: sessionSeed?.locationPk ?? null
@@ -134,6 +136,7 @@ function QuickCountWorkbench() {
     }
 
     setPart(normalized);
+    setUnknownPartIpn(null);
     setScanError(undefined);
   }, []);
 
@@ -186,6 +189,7 @@ function QuickCountWorkbench() {
     applyPartFromApi,
     applyLocationPk,
     setScanError,
+    setUnknownPartIpn,
     focusQuantity
   });
 
@@ -237,7 +241,11 @@ function QuickCountWorkbench() {
       const fillOrder = target === 'placard' || target === 'order';
       const fillQty = target === 'placard' || target === 'qty';
 
-      if (fillPart && result.part && (!onlyFillEmpty || !part)) {
+      if (fillPart && result.unmatched_part_ipn && (!onlyFillEmpty || !part)) {
+        setPart(null);
+        setUnknownPartIpn(result.unmatched_part_ipn);
+        setScanError(t`No part with IPN ${result.unmatched_part_ipn}`);
+      } else if (fillPart && result.part && (!onlyFillEmpty || !part)) {
         void applyPartFromApi(result.part);
       }
 
@@ -282,6 +290,7 @@ function QuickCountWorkbench() {
 
   const prepareForNextPlacard = useCallback(() => {
     setPart(null);
+    setUnknownPartIpn(null);
     setOrderRef('');
     setQuantity(1);
     setQuantityOcrHighlight(false);
@@ -292,22 +301,30 @@ function QuickCountWorkbench() {
     setPlacardClearKey((key) => key + 1);
   }, []);
 
-  const validateForm = useCallback((): string | null => {
-    if (!part) return t`Scan a part first`;
-    if (!locationPk) return t`Scan or select a stock location`;
-    if (!quantity || quantity <= 0) return t`Enter a positive quantity`;
-    return null;
-  }, [locationPk, part, quantity]);
+  const validateForm = useCallback(
+    (mode: 'add' | 'subtract'): string | null => {
+      if (!part && !unknownPartIpn) return t`Scan a part first`;
+      if (mode === 'subtract' && !part) {
+        return t`Subtract needs an existing part in the database`;
+      }
+      if (!locationPk) return t`Scan or select a stock location`;
+      if (!quantity || quantity <= 0) return t`Enter a positive quantity`;
+      return null;
+    },
+    [locationPk, part, quantity, unknownPartIpn]
+  );
 
   const canCommit =
-    Boolean(part) &&
+    Boolean(part || unknownPartIpn) &&
     Boolean(locationPk) &&
     typeof quantity === 'number' &&
     quantity > 0;
 
+  const canCommitSubtract = canCommit && Boolean(part) && !unknownPartIpn;
+
   const commit = useCallback(
     async (mode: 'add' | 'subtract') => {
-      const validation = validateForm();
+      const validation = validateForm(mode);
       if (validation) {
         showNotification({
           color: 'orange',
@@ -342,7 +359,8 @@ function QuickCountWorkbench() {
       setCommitting(true);
       hideNotification('quick-count-success');
 
-      const committedPart = part!;
+      const usePendingAdd = mode === 'add' && !part && Boolean(unknownPartIpn);
+      const committedPart = part;
       const committedQty = Number(quantity);
       const committedLocationLabel = locationName || String(locationPk ?? '');
       const committedOrderRef = (
@@ -352,23 +370,51 @@ function QuickCountWorkbench() {
       ).trim();
 
       try {
-        const payload = {
-          partPk: committedPart.pk,
-          locationPk: locationPk!,
-          orderRef: committedOrderRef,
-          quantity: committedQty
-        };
+        const payload = usePendingAdd
+          ? {
+              locationPk: locationPk!,
+              orderRef: committedOrderRef,
+              quantity: committedQty,
+              createPendingPart: true,
+              pendingPartIpn: unknownPartIpn!,
+              source: 'web_quick_count'
+            }
+          : {
+              partPk: committedPart!.pk,
+              locationPk: locationPk!,
+              orderRef: committedOrderRef,
+              quantity: committedQty
+            };
 
-        const partLabel = committedPart.IPN || committedPart.name;
+        const partLabel = usePendingAdd
+          ? unknownPartIpn!
+          : committedPart!.IPN || committedPart!.name;
         const toastLine =
           mode === 'add'
             ? t`+${committedQty} ${partLabel} at ${committedLocationLabel}`
             : t`−${committedQty} ${partLabel} at ${committedLocationLabel}`;
 
         if (mode === 'add') {
-          await quickCountAddStock(payload);
+          const outcome = await quickCountAddStock(payload);
+          if (outcome.pending && outcome.part) {
+            await applyPartFromApi(outcome.part);
+          }
+          if (outcome.pending) {
+            showNotification({
+              id: 'quick-count-pending',
+              color: 'blue',
+              title: t`Flagged for review`,
+              message: t`Stock was added under a placeholder part. An administrator can review pending parts in the parts list.`,
+              autoClose: 8000
+            });
+          }
         } else {
-          const outcome = await quickCountSubtractStock(payload);
+          const outcome = await quickCountSubtractStock({
+            partPk: committedPart!.pk,
+            locationPk: locationPk!,
+            orderRef: committedOrderRef,
+            quantity: committedQty
+          });
           if (outcome.orderFallback && committedOrderRef) {
             showNotification({
               id: 'quick-count-mo-fallback',
@@ -414,16 +460,22 @@ function QuickCountWorkbench() {
       }
     },
     [
+      applyPartFromApi,
       locationPk,
       locationName,
       orderRef,
       part,
       quantity,
+      unknownPartIpn,
       prepareForNextPlacard,
       user,
       validateForm
     ]
   );
+
+  const commitPendingAnyway = useCallback(() => {
+    void commit('add');
+  }, [commit]);
 
   const canAdjustStock = user.hasChangeRole(UserRoles.stock);
   const canCreateStock =
@@ -455,9 +507,37 @@ function QuickCountWorkbench() {
 
       <QuickCountSnapDebugPanel />
 
+      {unknownPartIpn && !part && (
+        <Alert color='orange' title={t`No part with IPN ${unknownPartIpn}`}>
+          <Stack gap='sm'>
+            <Text size='sm'>
+              <Trans>
+                The barcode was read successfully, but no part uses this IPN in
+                InvenTree.
+              </Trans>
+            </Text>
+            <Text size='sm' c='dimmed'>
+              <Trans>
+                Subtract is not available until a real part exists with stock at
+                this location.
+              </Trans>
+            </Text>
+            <Button
+              type='button'
+              color='orange'
+              disabled={!canCreateStock || !canCommit || committing}
+              loading={committing}
+              onClick={commitPendingAnyway}
+            >
+              <Trans>Count anyway and flag for admin</Trans>
+            </Button>
+          </Stack>
+        </Alert>
+      )}
+
       <QuickCountSharedScanner
         processing={scanning}
-        scanError={scanError}
+        scanError={scanError && !unknownPartIpn ? scanError : undefined}
         placardClearKey={placardClearKey}
         hasPart={Boolean(part)}
         hasLocation={hasLocation}
@@ -485,7 +565,7 @@ function QuickCountWorkbench() {
         </Stack>
       </Card>
 
-      {canCommit && !hasOrder && (
+      {(part || unknownPartIpn) && canCommit && !hasOrder && (
         <Alert color='orange' variant='light' title={t`MO/SO optional`}>
           <Trans>
             No manufacturing or sales order is set. Subtract may not find stock
@@ -494,42 +574,50 @@ function QuickCountWorkbench() {
         </Alert>
       )}
 
-      {part && (
+      {(part || unknownPartIpn) && (
         <Card withBorder p='md'>
           <Stack gap='md'>
-            <Group wrap='nowrap' align='flex-start'>
-              <Thumbnail
-                src={part.thumbnail ?? undefined}
-                alt={part.name || part.IPN || 'Part'}
-                size={48}
-              />
-              <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-                <Text size='sm' fw={600} lineClamp={2}>
-                  {part.IPN?.trim() || part.name?.trim() || t`Part #${part.pk}`}
-                </Text>
-                {part.IPN?.trim() && part.name?.trim() ? (
-                  <Text size='sm' lineClamp={2}>
-                    {part.name}
+            {part ? (
+              <Group wrap='nowrap' align='flex-start'>
+                <Thumbnail
+                  src={part.thumbnail ?? undefined}
+                  alt={part.name || part.IPN || 'Part'}
+                  size={48}
+                />
+                <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+                  <Text size='sm' fw={600} lineClamp={2}>
+                    {part.IPN?.trim() ||
+                      part.name?.trim() ||
+                      t`Part #${part.pk}`}
                   </Text>
-                ) : null}
-                {part.description?.trim() ? (
-                  <Text size='sm' c='dimmed' lineClamp={3}>
-                    {part.description}
-                  </Text>
-                ) : null}
-                <Button
-                  type='button'
-                  variant='subtle'
-                  size='compact-xs'
-                  leftSection={<IconPackage size={14} />}
-                  onClick={() =>
-                    navigate(getDetailUrl(ModelType.part, part.pk))
-                  }
-                >
-                  <Trans>View part</Trans>
-                </Button>
-              </Stack>
-            </Group>
+                  {part.IPN?.trim() && part.name?.trim() ? (
+                    <Text size='sm' lineClamp={2}>
+                      {part.name}
+                    </Text>
+                  ) : null}
+                  {part.description?.trim() ? (
+                    <Text size='sm' c='dimmed' lineClamp={3}>
+                      {part.description}
+                    </Text>
+                  ) : null}
+                  <Button
+                    type='button'
+                    variant='subtle'
+                    size='compact-xs'
+                    leftSection={<IconPackage size={14} />}
+                    onClick={() =>
+                      navigate(getDetailUrl(ModelType.part, part.pk))
+                    }
+                  >
+                    <Trans>View part</Trans>
+                  </Button>
+                </Stack>
+              </Group>
+            ) : (
+              <Text size='sm' fw={600}>
+                {unknownPartIpn}
+              </Text>
+            )}
 
             <QuickCountOrderRefField
               orderRef={orderRef}
@@ -571,7 +659,7 @@ function QuickCountWorkbench() {
                 color='red'
                 leftSection={<IconMinus size={18} />}
                 loading={committing}
-                disabled={!canAdjustStock || !canCommit}
+                disabled={!canAdjustStock || !canCommitSubtract}
                 onClick={(event) => {
                   event.preventDefault();
                   void commit('subtract');
@@ -583,6 +671,8 @@ function QuickCountWorkbench() {
           </Stack>
         </Card>
       )}
+
+      <QuickCountPendingPartsAdminHint />
     </Stack>
   );
 }

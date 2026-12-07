@@ -27,6 +27,13 @@ from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
 from plugin.builtin.barcodes.snap_debug_capture import save_snap_debug_capture
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
+from stock.quick_count_pending_part import (
+    PendingPartIpnError,
+    get_or_create_pending_category,
+    pending_parts_list_path,
+    quick_count_add_with_pending_part,
+    validate_pending_part_ipn,
+)
 from stock.quick_count_service import (
     InsufficientStockError,
     quick_count_add,
@@ -282,15 +289,68 @@ class ShopFloorQuickCountView(View):
         if mode not in ('add', 'subtract'):
             return JsonResponse({'error': 'invalid_mode'}, status=400)
 
+        create_pending_part = bool(body.get('create_pending_part'))
+        pending_part_ipn = str(
+            body.get('pending_part_ipn') or body.get('part_ipn') or ''
+        ).strip()
+
         try:
-            part_pk = int(body.get('part'))
             location_pk = int(body.get('location'))
             quantity = float(body.get('quantity'))
         except (TypeError, ValueError):
             return JsonResponse({'error': 'invalid_parameters'}, status=400)
 
+        part_pk = body.get('part')
+        if part_pk is not None and not create_pending_part:
+            try:
+                part_pk = int(part_pk)
+            except (TypeError, ValueError):
+                return JsonResponse({'error': 'invalid_parameters'}, status=400)
+
         order_ref = str(body.get('order_ref') or '')
         notes = str(body.get('notes') or '')
+        source = str(body.get('source') or 'quick_count').strip() or 'quick_count'
+
+        if create_pending_part:
+            if mode != 'add':
+                return JsonResponse({'error': 'pending_part_add_only'}, status=400)
+            if part_pk is not None:
+                return JsonResponse({'error': 'pending_part_conflict'}, status=400)
+            if not (
+                check_user_permission(request.user, StockItem, 'add')
+                or check_user_permission(request.user, StockItem, 'change')
+            ):
+                return JsonResponse({'error': 'permission_denied'}, status=403)
+            try:
+                validate_pending_part_ipn(pending_part_ipn)
+            except PendingPartIpnError as exc:
+                code = str(exc) if str(exc) else 'invalid_ipn'
+                return JsonResponse({'error': code}, status=400)
+            try:
+                result = quick_count_add_with_pending_part(
+                    user=request.user,
+                    ipn=pending_part_ipn,
+                    location_pk=location_pk,
+                    quantity=quantity,
+                    order_ref=order_ref,
+                    notes=notes,
+                    source=source,
+                )
+            except ValueError:
+                return JsonResponse({'error': 'invalid_quantity'}, status=400)
+            except StockLocation.DoesNotExist:
+                return JsonResponse({'error': 'location_not_found'}, status=404)
+            logger.info(
+                'quick_count_pending_part_committed',
+                ipn=pending_part_ipn,
+                user=request.user.username,
+                location_pk=location_pk,
+                quantity=quantity,
+            )
+            return JsonResponse(result)
+
+        if part_pk is None:
+            return JsonResponse({'error': 'invalid_parameters'}, status=400)
 
         if mode == 'add':
             if not (
@@ -342,6 +402,33 @@ class ShopFloorQuickCountView(View):
         return JsonResponse(result)
 
 
+class ShopFloorPendingPartsView(View):
+    """Return the parts-list filter for placeholder parts awaiting review."""
+
+    http_method_names = ['get']
+
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Require a logged-in session."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request, *args, **kwargs):
+        """Return pending-review category filter metadata for administrators."""
+        if not check_user_permission(request.user, Part, 'view'):
+            return JsonResponse({'error': 'permission_denied'}, status=403)
+
+        plugin = registry.get_plugin('shopfloorbarcode', active=True)
+        if plugin is None:
+            return JsonResponse({'error': 'plugin_unavailable'}, status=503)
+
+        category = get_or_create_pending_category(plugin)
+        return JsonResponse({
+            'category_pk': category.pk,
+            'category_name': category.name,
+            'pending_parts_url': pending_parts_list_path(category.pk),
+        })
+
+
 class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePlugin):
     """Barcode plugin for shop-floor placard part IPNs and order references."""
 
@@ -352,7 +439,7 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
         'Match part IPN barcodes, stock location name labels, and '
         'manufacturing/sales order line references from shop floor placards'
     )
-    VERSION = '1.2.0'
+    VERSION = '1.3.0'
     AUTHOR = _("Chris O'Neal InvenTree fork")
 
     # After internal InvenTree barcodes, before supplier-specific plugins.
@@ -393,6 +480,22 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
             ),
             'default': 50,
             'validator': int,
+        },
+        'PENDING_PART_CATEGORY_NAME': {
+            'name': _('Pending part category'),
+            'description': _(
+                'Category name for placeholder parts created when Quick Count '
+                'adds stock for an unknown IPN. Created automatically if missing.'
+            ),
+            'default': 'Pending review',
+        },
+        'PENDING_PART_NOTIFY_GROUP': {
+            'name': _('Pending part notify group'),
+            'description': _(
+                'Optional auth group name to notify when a pending part is flagged. '
+                'When empty, active superusers are notified.'
+            ),
+            'default': '',
         },
     }
 
@@ -444,7 +547,12 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 'success': _('Found matching stock location'),
             }
 
-        return None
+        try:
+            unmatched_ipn = validate_pending_part_ipn(data)
+        except PendingPartIpnError:
+            return None
+
+        return {'unmatched_part_ipn': unmatched_ipn, 'match_type': 'unmatched_part_ipn'}
 
     def setup_urls(self):
         """Custom endpoints for shop-floor Quick Count."""
@@ -456,4 +564,9 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 name='read-placard',
             ),
             path('quick-count/', ShopFloorQuickCountView.as_view(), name='quick-count'),
+            path(
+                'pending-parts/',
+                ShopFloorPendingPartsView.as_view(),
+                name='pending-parts',
+            ),
         ]

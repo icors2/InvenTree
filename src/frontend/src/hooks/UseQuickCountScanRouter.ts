@@ -5,8 +5,8 @@ import {
   preferLongerOrderRef,
   sanitizeScannedBarcode
 } from '@lib/functions/shopFloorBarcode';
+import { t } from '@lingui/core/macro';
 import { postQuickCountBarcode } from './UseQuickCountBarcode';
-import type { QuickCountPart } from './UseQuickCountStock';
 import { quickCountPartFromPayload } from './quickCountApiPayload';
 
 export type QuickCountScanTarget = 'placard' | 'location' | 'order';
@@ -21,9 +21,10 @@ export type QuickCountScanRouter = {
 
 type RouterDeps = {
   setOrderRef: Dispatch<SetStateAction<string>>;
-  applyPartFromApi: (part: QuickCountPart) => void;
+  applyPartFromApi: (part: unknown) => void;
   applyLocationPk: (pk: number) => void;
   setScanError: (msg: string | undefined) => void;
+  setUnknownPartIpn: (ipn: string | null) => void;
   focusQuantity: () => void;
 };
 
@@ -35,6 +36,7 @@ export function useQuickCountScanRouter(
     applyPartFromApi,
     applyLocationPk,
     setScanError,
+    setUnknownPartIpn,
     focusQuantity
   } = deps;
 
@@ -54,6 +56,7 @@ export function useQuickCountScanRouter(
       }
 
       setScanError(undefined);
+      setUnknownPartIpn(null);
 
       let mergedOrder: string | null = null;
       let matchedTarget = false;
@@ -97,6 +100,13 @@ export function useQuickCountScanRouter(
           continue;
         }
 
+        if (data.unmatched_part_ipn && target === 'placard') {
+          setUnknownPartIpn(data.unmatched_part_ipn);
+          setScanError(t`No part with IPN ${data.unmatched_part_ipn}`);
+          matchedTarget = true;
+          continue;
+        }
+
         if (
           data.stocklocation?.pk &&
           (target === 'location' || target === 'placard')
@@ -123,7 +133,8 @@ export function useQuickCountScanRouter(
       applyPartFromApi,
       focusQuantity,
       setOrderRef,
-      setScanError
+      setScanError,
+      setUnknownPartIpn
     ]
   );
 
