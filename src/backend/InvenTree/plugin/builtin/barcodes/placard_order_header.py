@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from typing import Any
@@ -88,30 +89,47 @@ def extract_ord_header_from_text(
     return None, None, None
 
 
-def _part_barcode_bbox(barcodes: list[dict[str, Any]]) -> dict[str, int] | None:
-    for entry in barcodes:
+def _part_barcode_bbox(barcodes: list[dict[str, Any]] | None) -> dict[str, int] | None:
+    for entry in barcodes or []:
         bbox = entry.get('bbox')
         if bbox:
             return bbox
     return None
 
 
-def crop_header_text_region(image, barcodes: list[dict[str, Any]] | None = None):
-    """Crop the large printed header band below the part number when possible."""
-    w, h = image.size
-    part_bbox = _part_barcode_bbox(barcodes or [])
+def _bbox_is_vertical(bbox: dict[str, int] | None) -> bool:
+    if not bbox:
+        return False
+    width = max(1, int(bbox['right']) - int(bbox['left']))
+    height = max(1, int(bbox['bottom']) - int(bbox['top']))
+    return height > width * 1.2
+
+
+def iter_header_ocr_regions(
+    width: int, height: int, part_bbox: dict[str, int] | None
+) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """Return named crop boxes for header OCR (above barcode, then wider fallbacks)."""
+    w, h = int(width), int(height)
+    regions: list[tuple[str, tuple[int, int, int, int]]] = []
 
     if part_bbox:
-        top = min(h - 8, max(0, int(part_bbox['bottom']) + int(0.02 * h)))
-        bottom = min(h, top + int(0.22 * h))
-        if bottom <= top + 12:
-            top = int(0.18 * h)
-            bottom = int(0.42 * h)
-        return image.crop((0, top, w, bottom))
+        top_edge = max(0, int(part_bbox['top']) - max(4, int(0.01 * h)))
+        if top_edge >= 24:
+            regions.append(('above_part_barcode', (0, 0, w, top_edge)))
 
-    top = int(0.20 * h)
-    bottom = int(0.45 * h)
-    return image.crop((0, top, w, bottom))
+    regions.append(('top_sixty', (0, 0, w, max(24, int(0.60 * h)))))
+    regions.append(('full_frame', (0, 0, w, h)))
+    return regions
+
+
+def crop_header_text_region(image, barcodes: list[dict[str, Any]] | None = None):
+    """Crop the primary header band above the part barcode (legacy helper for tests)."""
+    w, h = image.size
+    part_bbox = _part_barcode_bbox(barcodes)
+    for name, box in iter_header_ocr_regions(w, h, part_bbox):
+        if name == 'above_part_barcode':
+            return image.crop(box)
+    return image.crop((0, 0, w, max(24, int(0.60 * h))))
 
 
 def _tesseract_string(image, *, timeout_sec: float = OCR_HEADER_TIMEOUT_SEC) -> str:
@@ -136,21 +154,66 @@ def _tesseract_string(image, *, timeout_sec: float = OCR_HEADER_TIMEOUT_SEC) -> 
         return ''
 
 
+def _ocr_regions_until_match(
+    image, *, part_bbox: dict[str, int] | None, deadline: float
+) -> tuple[str, str | None, str | None]:
+    """OCR named regions until an ORD token is found or time runs out."""
+    w, h = image.size
+    chunks: list[str] = []
+
+    for _name, box in iter_header_ocr_regions(w, h, part_bbox):
+        remaining = deadline - time.monotonic()
+        if remaining < 0.05:
+            break
+        crop = image.crop(box)
+        raw = _tesseract_string(crop, timeout_sec=remaining)
+        if raw.strip():
+            chunks.append(raw.strip())
+        order_ref, hint, _ = extract_ord_header_from_text(raw)
+        if order_ref or hint:
+            return '\n'.join(chunks), order_ref, hint
+
+    combined = '\n'.join(chunks)
+    order_ref, hint, _ = extract_ord_header_from_text(combined)
+    return combined, order_ref, hint
+
+
 def ocr_order_header_fallback(
     image, *, barcodes: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
-    """Run offline OCR on the header band when barcodes did not yield an order ref."""
+    """Run offline OCR on header bands when barcodes did not yield an order ref."""
     result: dict[str, Any] = {
         'order_header_ocr_used': False,
         'order_header_ocr_text': '',
     }
 
     try:
-        crop = crop_header_text_region(image, barcodes)
-        raw = _tesseract_string(crop)
-        result['order_header_ocr_text'] = raw.strip()
+        deadline = time.monotonic() + OCR_HEADER_TIMEOUT_SEC
+        part_bbox = _part_barcode_bbox(barcodes)
 
-        order_ref, hint, _token = extract_ord_header_from_text(raw)
+        combined, order_ref, hint = _ocr_regions_until_match(
+            image, part_bbox=part_bbox, deadline=deadline
+        )
+
+        try_rotations = _bbox_is_vertical(part_bbox) or (not order_ref and not hint)
+        if try_rotations and time.monotonic() < deadline:
+            for angle in (90, 270):
+                if time.monotonic() >= deadline:
+                    break
+                rotated = image.rotate(angle, expand=True, fillcolor='white')
+                rot_text, rot_ref, rot_hint = _ocr_regions_until_match(
+                    rotated, part_bbox=None, deadline=deadline
+                )
+                if rot_text:
+                    combined = '\n'.join(filter(None, [combined, rot_text]))
+                if rot_ref:
+                    order_ref = rot_ref
+                    hint = None
+                    break
+                if rot_hint and not hint:
+                    hint = rot_hint
+
+        result['order_header_ocr_text'] = combined.strip()
         if order_ref:
             result['order_ref'] = order_ref
             result['order_ref_source'] = 'text'
@@ -169,7 +232,9 @@ def ocr_order_header_fallback(
 
 __all__ = [
     'ORDER_HEADER_PREFIX_MAP',
+    'crop_header_text_region',
     'extract_ord_header_from_text',
+    'iter_header_ocr_regions',
     'ocr_order_header_fallback',
     'parse_ord_header_token',
     'select_best_order_ref',

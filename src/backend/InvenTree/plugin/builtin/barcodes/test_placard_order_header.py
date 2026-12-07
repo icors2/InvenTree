@@ -6,6 +6,8 @@ from django.test import SimpleTestCase
 
 from plugin.builtin.barcodes.placard_order_header import (
     extract_ord_header_from_text,
+    iter_header_ocr_regions,
+    ocr_order_header_fallback,
     parse_ord_header_token,
     select_best_order_ref,
 )
@@ -59,6 +61,71 @@ class PlacardOrderRefHelperTests(SimpleTestCase):
         ref2, hint2, _ = extract_ord_header_from_text('Line ENGORD0099887 here')
         self.assertIsNone(ref2)
         self.assertEqual(hint2, 'ENGORD0099887')
+
+
+class PlacardHeaderCropLayoutTests(SimpleTestCase):
+    """Synthetic placard layout: header above part barcode, QTY below."""
+
+    def _synthetic_placard(self, *, rotate: bool = False):
+        from PIL import Image, ImageDraw
+
+        img = Image.new('RGB', (600, 1000), 'white')
+        draw = ImageDraw.Draw(img)
+        draw.text((40, 60), 'SYNTH-PART-TITLE-99', fill='black')
+        draw.text((40, 220), 'FABORD0012345', fill='black')
+        draw.rectangle([40, 360, 560, 430], outline='black', width=4)
+        draw.text((40, 500), 'Qty: 3 OF: 8 NEXT OP:', fill='black')
+        bbox = {'left': 40, 'top': 360, 'right': 560, 'bottom': 430}
+        barcodes = [{'text': 'SYNTH-PART-TITLE-99', 'bbox': bbox, 'format': 'Code128'}]
+        if rotate:
+            img = img.rotate(90, expand=True)
+            barcodes[0]['bbox'] = {'left': 180, 'top': 420, 'right': 250, 'bottom': 920}
+        return img, barcodes
+
+    def test_header_crop_region_is_above_part_barcode(self):
+        """Primary OCR band ends before the part barcode (not on the QTY line)."""
+        _img, barcodes = self._synthetic_placard()
+        bbox = barcodes[0]['bbox']
+        above = next(
+            region
+            for region in iter_header_ocr_regions(600, 1000, bbox)
+            if region[0] == 'above_part_barcode'
+        )
+        self.assertLess(above[1][3], bbox['top'])
+        self.assertGreater(above[1][3], 200)
+
+    @patch('plugin.builtin.barcodes.placard_order_header._tesseract_string')
+    def test_synthetic_placard_finds_fabord_above_barcode(self, mock_ocr):
+        """OCR on the above-barcode region yields FABORD, not the QTY line."""
+        img, barcodes = self._synthetic_placard()
+
+        def fake_ocr(crop_img, timeout_sec=3.0):
+            _w, h = crop_img.size
+            if h <= 360:
+                return 'SYNTH-PART-TITLE\nFABORD0012345'
+            return 'Qty: 3 OF: 8 NEXT OP:'
+
+        mock_ocr.side_effect = fake_ocr
+        payload = ocr_order_header_fallback(img, barcodes=barcodes)
+        self.assertEqual(payload.get('order_ref'), 'FAB0012345')
+        self.assertEqual(payload.get('order_ref_source'), 'text')
+        self.assertIn('FABORD0012345', payload.get('order_header_ocr_text', ''))
+        self.assertNotIn('Qty', payload.get('order_header_ocr_text', ''))
+
+    @patch('plugin.builtin.barcodes.placard_order_header._tesseract_string')
+    def test_rotated_vertical_barcode_tries_extra_rotation(self, mock_ocr):
+        """Vertical part barcode bbox triggers a rotated OCR pass."""
+        img, barcodes = self._synthetic_placard(rotate=True)
+
+        def fake_ocr(crop_img, timeout_sec=3.0):
+            if mock_ocr.call_count >= 4:
+                return 'FABORD0099887'
+            return ''
+
+        mock_ocr.side_effect = fake_ocr
+        payload = ocr_order_header_fallback(img, barcodes=barcodes)
+        self.assertEqual(payload.get('order_ref'), 'FAB0099887')
+        self.assertGreaterEqual(mock_ocr.call_count, 4)
 
 
 class PlacardReadOrderHeaderFallbackTests(SimpleTestCase):

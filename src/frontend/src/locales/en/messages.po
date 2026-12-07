@@ -3967,8 +3967,12 @@ msgid "Read from text — check it"
 msgstr "Read from text — check it"
 
 #: src/components/quickcount/QuickCountOrderRefField.tsx:102
-msgid "Read \"{hint}\" — enter MO if correct"
-msgstr "Read \"{hint}\" — enter MO if correct"
+msgid "Read \"{orderRefTextHint}\" — enter MO if correct"
+msgstr "Read \"{orderRefTextHint}\" — enter MO if correct"
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:102
+#~ msgid "Read \"{hint}\" — enter MO if correct"
+#~ msgstr "Read \"{hint}\" — enter MO if correct"
 
 #. placeholder {0}: info.category_name ? ` (${info.category_name})` : ''
 #: src/components/quickcount/QuickCountPendingPartsAdminHint.tsx:43
