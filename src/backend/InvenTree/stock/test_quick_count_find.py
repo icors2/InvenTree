@@ -155,13 +155,87 @@ class QuickCountFindTests(InvenTreeAPITestCase):
         self.assertIsNone(data['error'])
         self.assertFalse(data['resolved']['part']['pending'])
         self.assertEqual(data['resolved']['part']['IPN'], 'QC-FIND-001')
-        self.assertEqual(len(data['results']), 5)
+        self.assertEqual(len(data['results']), 6)
 
         miss = _post_find(
             self, self.user, {'search_type': 'part', 'query': 'QC-FIND-002'}
         )
         self.assertEqual(miss['error'], 'part_not_found')
         self.assertEqual(miss['results'], [])
+
+    def test_part_partial_multi_ipn(self):
+        """Partial IPN search returns stock for every matching part."""
+        part_a = Part.objects.create(name='Bracket A', IPN='SYN-109060-A01')
+        part_b = Part.objects.create(name='Bracket B', IPN='SYN-109060-A02')
+        StockItem.objects.create(part=part_a, location=self.shelf_z, quantity=3)
+        StockItem.objects.create(part=part_b, location=self.area_1, quantity=2)
+        data = _post_find(self, self.user, {'search_type': 'part', 'query': '109060'})
+        self.assertIsNone(data['error'])
+        self.assertIsNone(data['resolved']['part'])
+        ipns = {row['part_ipn'] for row in data['results']}
+        self.assertEqual(ipns, {'SYN-109060-A01', 'SYN-109060-A02'})
+
+    def test_part_partial_case_insensitive(self):
+        """Partial IPN match is case-insensitive."""
+        part_a = Part.objects.create(name='Case Partial', IPN='SYN-109060-A01')
+        StockItem.objects.create(part=part_a, location=self.shelf_z, quantity=1)
+        data = _post_find(
+            self, self.user, {'search_type': 'part', 'query': '109060-a01'}
+        )
+        self.assertIsNone(data['error'])
+        self.assertEqual(len(data['results']), 1)
+        self.assertEqual(data['results'][0]['part_ipn'], 'SYN-109060-A01')
+
+    def test_part_partial_ranking(self):
+        """Exact IPN rows sort before prefix and contains matches."""
+        exact = Part.objects.create(name='Rank Exact', IPN='SYN-RANK-TGT')
+        prefix = Part.objects.create(name='Rank Prefix', IPN='SYN-RANK-TGT-2')
+        contains = Part.objects.create(name='Rank Contains', IPN='XX-SYN-RANK-TGT-YY')
+        name_only = Part.objects.create(
+            name='label SYN-RANK-TGT label', IPN='SYN-RANK-NAME'
+        )
+        newest = self.shelf_z
+        for part in (exact, prefix, contains, name_only):
+            StockItem.objects.create(part=part, location=newest, quantity=1)
+
+        data = _post_find(
+            self, self.user, {'search_type': 'part', 'query': 'SYN-RANK-TGT'}
+        )
+        self.assertIsNone(data['error'])
+        order = [row['part_ipn'] for row in data['results']]
+        self.assertEqual(
+            order,
+            ['SYN-RANK-TGT', 'SYN-RANK-TGT-2', 'XX-SYN-RANK-TGT-YY', 'SYN-RANK-NAME'],
+        )
+
+    def test_part_short_query_exact_only(self):
+        """Queries shorter than three characters use exact IPN match only."""
+        part_a = Part.objects.create(name='Short Query', IPN='SYN-109060-A01')
+        StockItem.objects.create(part=part_a, location=self.shelf_z, quantity=1)
+        data = _post_find(self, self.user, {'search_type': 'part', 'query': 'SY'})
+        self.assertEqual(data['error'], 'part_not_found')
+        self.assertEqual(data['results'], [])
+
+    def test_part_no_stock_with_matches(self):
+        """no_stock when parts match but none have in-stock quantity."""
+        Part.objects.create(name='Orphan', IPN='SYN-109060-ORPHAN')
+        data = _post_find(
+            self, self.user, {'search_type': 'part', 'query': '109060-ORPHAN'}
+        )
+        self.assertEqual(data['error'], 'no_stock')
+        self.assertIsNone(data['resolved']['part'])
+
+    @patch.object(quick_count_find, 'FIND_RESULT_CAP', 2)
+    def test_partial_truncated(self):
+        """Partial searches still honor the result cap."""
+        for idx in range(4):
+            part = Part.objects.create(
+                name=f'Cap {idx}', IPN=f'SYN-CAP-109999-{idx:02d}'
+            )
+            StockItem.objects.create(part=part, location=self.shelf_z, quantity=1)
+        data = _post_find(self, self.user, {'search_type': 'part', 'query': '109999'})
+        self.assertTrue(data['truncated'])
+        self.assertEqual(data['result_count'], 2)
 
     def test_decimal_quantity_aggregation(self):
         """Grouped quantities sum with decimal arithmetic, not float drift."""

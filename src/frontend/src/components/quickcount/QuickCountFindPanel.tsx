@@ -1,5 +1,3 @@
-import { sanitizeScannedBarcode } from '@lib/functions/shopFloorBarcode';
-import { ApiEndpoints, apiUrl } from '@lib/index';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import {
@@ -14,8 +12,7 @@ import {
   UnstyledButton
 } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
-import { useCallback, useEffect, useState } from 'react';
-import { api } from '../../App';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   type QuickCountFindResponse,
@@ -23,13 +20,7 @@ import {
   type QuickCountFindSearchType,
   postQuickCountFind
 } from '../../hooks/UseQuickCountFind';
-import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
-import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
 import type { QuickCountPart } from '../../hooks/UseQuickCountStock';
-import { quickCountPartFromPayload } from '../../hooks/quickCountApiPayload';
-import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
-import type { QuickCountScanTarget } from './QuickCountScannerContext';
-import { QuickCountSharedScanner } from './QuickCountSharedScanner';
 
 export type QuickCountFindHandoff = {
   part: QuickCountPart;
@@ -40,18 +31,6 @@ export type QuickCountFindHandoff = {
   systemQuantity: number;
 };
 
-function scanTargetForSearchType(
-  searchType: QuickCountFindSearchType
-): QuickCountScanTarget {
-  if (searchType === 'part') {
-    return 'part';
-  }
-  if (searchType === 'order') {
-    return 'order';
-  }
-  return 'location';
-}
-
 function errorMessage(
   data: QuickCountFindResponse | null,
   searchType: QuickCountFindSearchType
@@ -61,10 +40,10 @@ function errorMessage(
   }
   switch (data.error) {
     case 'part_not_found':
-      return t`No part uses this IPN in InvenTree.`;
+      return t`No matching parts found for this search.`;
     case 'no_stock':
       if (searchType === 'part') {
-        return t`Part found, but there is no in-stock quantity on hand.`;
+        return t`Matching parts exist, but none have in-stock quantity on hand.`;
       }
       if (searchType === 'order') {
         return t`No in-stock items are tagged with this MO/SO.`;
@@ -102,26 +81,24 @@ export function QuickCountFindPanel({
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<QuickCountFindResponse | null>(null);
-  const [scanError, setScanError] = useState<string | undefined>();
-  const [scanning, setScanning] = useState(false);
-  const [placardClearKey] = useState(0);
+  const [searchError, setSearchError] = useState<string | undefined>();
 
   const runSearch = useCallback(
     async (value: string) => {
       const trimmed = value.trim();
       if (!trimmed) {
-        setScanError(t`Type or scan a value to search.`);
+        setSearchError(t`Type a value to search.`);
         setResponse(null);
         return;
       }
       setLoading(true);
-      setScanError(undefined);
+      setSearchError(undefined);
       try {
         const data = await postQuickCountFind(searchType, trimmed);
         setQuery(trimmed);
         setResponse(data);
       } catch {
-        setScanError(t`Find search failed. Try again.`);
+        setSearchError(t`Find search failed. Try again.`);
         setResponse(null);
       } finally {
         setLoading(false);
@@ -130,144 +107,28 @@ export function QuickCountFindPanel({
     [searchType]
   );
 
-  const applyQueryFromScan = useCallback(
-    (value: string) => {
-      const trimmed = sanitizeScannedBarcode(value);
-      if (!trimmed) {
-        return;
-      }
-      setQuery(trimmed);
-      void runSearch(trimmed);
-    },
-    [runSearch]
-  );
-
-  const { routeBarcodesForTarget } = useQuickCountScanRouter({
-    setOrderRef: (value) => {
-      const resolved = typeof value === 'function' ? value('') : value;
-      if (resolved.trim()) {
-        applyQueryFromScan(resolved);
-      }
-    },
-    applyPartFromApi: (payload) => {
-      const part = quickCountPartFromPayload(payload);
-      if (part?.IPN) {
-        applyQueryFromScan(part.IPN);
-      }
-    },
-    applyLocationPk: (pk) => {
-      void (async () => {
-        try {
-          const rsp = await api.get(
-            apiUrl(ApiEndpoints.stock_location_list, pk)
-          );
-          const name = rsp.data?.name;
-          if (typeof name === 'string') {
-            applyQueryFromScan(name);
-          }
-        } catch {
-          applyQueryFromScan(String(pk));
-        }
-      })();
-    },
-    setScanError: (msg) => {
-      if (msg) {
-        setScanError(msg);
-      }
-    },
-    setUnknownPartIpn: (ipn) => {
-      if (ipn) {
-        applyQueryFromScan(ipn);
-      }
-    },
-    focusQuantity: () => {}
-  });
-
-  const onWedgeScan = useCallback(
-    (raw: string) => {
-      const barcode = sanitizeScannedBarcode(raw);
-      if (!barcode) {
-        return;
-      }
-      setScanning(true);
-      void (async () => {
-        try {
-          const matched = await routeBarcodesForTarget(
-            [barcode],
-            scanTargetForSearchType(searchType)
-          );
-          if (!matched) {
-            setScanError(
-              t`This scan did not match the selected search type. Check the type and try again.`
-            );
-          }
-        } finally {
-          setScanning(false);
-        }
-      })();
-    },
-    [routeBarcodesForTarget, searchType]
-  );
-
-  const onPlacardResult = useCallback(
-    (result: ReadPlacardResult, target: QuickCountScanTarget) => {
-      const expected = scanTargetForSearchType(searchType);
-      if (target !== expected && target !== 'placard') {
-        return;
-      }
-      if (searchType === 'part') {
-        if (result.part) {
-          const part = quickCountPartFromPayload(result.part);
-          if (part?.IPN) {
-            applyQueryFromScan(part.IPN);
-            return;
-          }
-        }
-        if (result.unmatched_part_ipn) {
-          applyQueryFromScan(result.unmatched_part_ipn);
-          return;
-        }
-      }
-      if (searchType === 'location' && result.stocklocation?.name) {
-        applyQueryFromScan(result.stocklocation.name);
-        return;
-      }
-      if (searchType === 'order' && result.order_ref) {
-        applyQueryFromScan(result.order_ref);
-        return;
-      }
-      setScanError(
-        t`This placard did not provide a value for the selected search type.`
-      );
-    },
-    [applyQueryFromScan, searchType]
-  );
-
   useEffect(() => {
     setResponse(null);
-    setScanError(undefined);
+    setSearchError(undefined);
   }, [searchType]);
 
-  const statusMessage = scanError ?? errorMessage(response, searchType);
+  const statusMessage = searchError ?? errorMessage(response, searchType);
+
+  const distinctPartCount = useMemo(() => {
+    if (!response?.results.length) {
+      return 0;
+    }
+    return new Set(response.results.map((row) => row.part_pk)).size;
+  }, [response?.results]);
+
+  const showPartOnRows = searchType !== 'part' || distinctPartCount > 1;
 
   return (
     <Stack gap='md' maw={640}>
-      <QuickCountSharedScanner
-        processing={scanning || loading}
-        scanError={scanError}
-        placardClearKey={placardClearKey}
-        hasPart={false}
-        hasLocation={false}
-        hasOrder={false}
-        hasQty={false}
-        onPlacardResult={onPlacardResult}
-        onWedgeScan={onWedgeScan}
-      />
-
       <Text c='dimmed' size='sm'>
         <Trans>
-          Search in-stock bins by part number, MO/SO, or location. Tap a row to
-          open Quick Count for that bin.
+          Type to search in-stock bins by part number, MO/SO, or location. Tap a
+          row to open Quick Count for that bin.
         </Trans>
       </Text>
 
@@ -300,12 +161,6 @@ export function QuickCountFindPanel({
               void runSearch(query);
             }
           }}
-          rightSection={
-            <QuickCountFieldScanButton
-              target={scanTargetForSearchType(searchType)}
-              label={t`Field scan`}
-            />
-          }
         />
         <Button
           type='button'
@@ -371,8 +226,8 @@ export function QuickCountFindPanel({
                 {row.location_path}
               </Text>
             )}
-            {searchType !== 'part' && (
-              <Text size='sm'>
+            {showPartOnRows && (
+              <Text size='sm' fw={searchType === 'part' ? 600 : undefined}>
                 {row.part_ipn} — {row.part_name}
               </Text>
             )}

@@ -34,8 +34,11 @@ const requiredMsgids = [
   'Search',
   'Part IPN',
   'Location name',
-  'Field scan',
   'Pending review',
+  'Type to search in-stock bins by part number, MO/SO, or location. Tap a row to open Quick Count for that bin.',
+  'Type a value to search.',
+  'No matching parts found for this search.',
+  'Matching parts exist, but none have in-stock quantity on hand.',
   'Mock',
   'No MO/SO',
   'System quantity at this bin: {systemQtyHint} (enter your physical count below).'

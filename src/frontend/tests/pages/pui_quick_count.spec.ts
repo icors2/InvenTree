@@ -9,7 +9,9 @@ test('Quick Count - Page', async ({ browser }) => {
   await page.getByText('Snap a photo of each placard').waitFor();
   await page.getByRole('tab', { name: 'Find' }).click();
   await page
-    .getByText('Search in-stock bins by part number, MO/SO, or location')
+    .getByText(
+      'Type to search in-stock bins by part number, MO/SO, or location'
+    )
     .waitFor();
   await page.getByRole('tab', { name: 'Count' }).click();
   await page.getByLabel('barcode-input-scanner').click();
