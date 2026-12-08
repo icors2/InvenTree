@@ -12,6 +12,13 @@ query contains no ``-`` (header-only MO from OCR, e.g. ``ABC0012345``), rows
 whose stored ref equals the query or starts with ``<query>-`` are included so
 full barcode refs (``ABC0012345-002-0105``) are discoverable from a header scan.
 Queries that already contain ``-`` use exact match only.
+
+Part search uses exact IPN match when the query is shorter than
+``PART_PARTIAL_MIN_LENGTH`` (3). Longer queries also match IPN and name
+case-insensitively (contains). Result rows sort by match quality (exact IPN,
+IPN prefix, IPN contains, name contains) before the usual recency/location
+ordering. ``resolved.part`` is set only when exactly one part has an exact IPN
+match; otherwise it is null while ``results`` may still list multiple parts.
 """
 
 from __future__ import annotations
@@ -36,6 +43,12 @@ from stock.quick_count_subtract_plan import normalize_order_ref
 
 SearchType = Literal['part', 'order', 'location']
 FIND_RESULT_CAP = 200
+PART_PARTIAL_MIN_LENGTH = 3
+
+PART_RANK_EXACT = 0
+PART_RANK_IPN_PREFIX = 1
+PART_RANK_IPN_CONTAINS = 2
+PART_RANK_NAME_CONTAINS = 3
 
 VALID_SEARCH_TYPES = frozenset({'part', 'order', 'location'})
 
@@ -89,6 +102,51 @@ def _in_stock_queryset():
     )
 
 
+def _part_match_rank(part: Part, query: str) -> int | None:
+    """Return sort rank for a part against a query, or None if no match."""
+    ipn = (part.IPN or '').casefold()
+    name = (part.name or '').casefold()
+    needle = query.casefold()
+    if not needle:
+        return None
+    if ipn == needle:
+        return PART_RANK_EXACT
+    if ipn.startswith(needle):
+        return PART_RANK_IPN_PREFIX
+    if needle in ipn:
+        return PART_RANK_IPN_CONTAINS
+    if needle in name:
+        return PART_RANK_NAME_CONTAINS
+    return None
+
+
+def _parts_for_part_search(query: str) -> tuple[list[Part], dict[int, int]]:
+    """Resolve parts for a part-type Find query and their match ranks."""
+    from plugin.builtin.barcodes.shop_floor_barcode import match_part_by_ipn
+
+    if len(query) < PART_PARTIAL_MIN_LENGTH:
+        part = match_part_by_ipn(query)
+        if part is None:
+            return [], {}
+        return [part], {part.pk: PART_RANK_EXACT}
+
+    candidates = Part.objects.filter(Q(IPN__icontains=query) | Q(name__icontains=query))
+    ranks: dict[int, int] = {}
+    ranked: list[tuple[int, str, int, Part]] = []
+    for part in candidates.iterator():
+        rank = _part_match_rank(part, query)
+        if rank is None:
+            continue
+        ranks[part.pk] = rank
+        ranked.append((rank, (part.IPN or '').casefold(), part.pk, part))
+
+    if not ranked:
+        return [], {}
+
+    ranked.sort()
+    return [part for _rank, _ipn, _pk, part in ranked], ranks
+
+
 def _order_ref_filter(normalized_ref: str) -> Q:
     """Exact match; header queries also match stored full refs under that header."""
     exact = Q(metadata__order_ref__iexact=normalized_ref)
@@ -98,7 +156,10 @@ def _order_ref_filter(normalized_ref: str) -> Q:
 
 
 def _aggregate_rows(
-    items: list[StockItem], pending_category_pk: int | None
+    items: list[StockItem],
+    pending_category_pk: int | None,
+    *,
+    part_ranks: dict[int, int] | None = None,
 ) -> list[FindResultRow]:
     groups: dict[tuple[int, int, str | None], dict[str, Any]] = defaultdict(
         lambda: {'quantity': Decimal('0'), 'updated': None, 'mock': False, 'item': None}
@@ -141,13 +202,16 @@ def _aggregate_rows(
             )
         )
 
-    rows.sort(
-        key=lambda row: (
+    def _row_sort_key(row: FindResultRow) -> tuple:
+        rank = part_ranks.get(row.part_pk, PART_RANK_NAME_CONTAINS) if part_ranks else 0
+        return (
+            rank,
             -(row.updated.timestamp() if row.updated else 0),
             row.location_name.casefold(),
             row.part_ipn.casefold(),
         )
-    )
+
+    rows.sort(key=_row_sort_key)
     return rows
 
 
@@ -178,7 +242,6 @@ def execute_quick_count_find(
 ) -> tuple[dict[str, Any], int]:
     """Run a Find query. Returns (response_body, http_status)."""
     from plugin.builtin.barcodes.shop_floor_barcode import (
-        match_part_by_ipn,
         normalize_barcode,
         resolve_stock_location_by_name,
     )
@@ -206,14 +269,22 @@ def execute_quick_count_find(
     location_ambiguous_message: str | None = None
     items: list[StockItem] = []
 
+    part_ranks: dict[int, int] | None = None
+
     if search_type == 'part':
-        part = match_part_by_ipn(normalized_query)
-        if part is None:
+        parts, part_ranks = _parts_for_part_search(normalized_query)
+        if not parts:
             error = 'part_not_found'
         else:
-            pending = _part_pending(part, pending_category_pk)
-            resolved['part'] = _part_dict(part, pending)
-            items = list(base.filter(part_id=part.pk))
+            exact_parts = [
+                part for part in parts if part_ranks.get(part.pk) == PART_RANK_EXACT
+            ]
+            if len(exact_parts) == 1:
+                exact = exact_parts[0]
+                resolved['part'] = _part_dict(
+                    exact, _part_pending(exact, pending_category_pk)
+                )
+            items = list(base.filter(part_id__in=[part.pk for part in parts]))
 
     elif search_type == 'order':
         ref = normalize_order_ref(normalized_query)
@@ -251,15 +322,13 @@ def execute_quick_count_find(
             }
             items = list(base.filter(location_id=location.pk))
 
-    rows = _aggregate_rows(items, pending_category_pk)
+    rows = _aggregate_rows(
+        items,
+        pending_category_pk,
+        part_ranks=part_ranks if search_type == 'part' else None,
+    )
     if not error and not rows:
         error = 'no_stock'
-
-    (error == 'no_stock' and search_type == 'part' and resolved.get('part')) or (
-        error == 'no_stock' and search_type == 'order' and resolved.get('order_ref')
-    ) or (
-        error == 'no_stock' and search_type == 'location' and resolved.get('location')
-    )
 
     results, truncated = _rows_to_payload(rows)
 
@@ -278,4 +347,4 @@ def execute_quick_count_find(
     return body, 200
 
 
-__all__ = ['FIND_RESULT_CAP', 'execute_quick_count_find']
+__all__ = ['FIND_RESULT_CAP', 'PART_PARTIAL_MIN_LENGTH', 'execute_quick_count_find']
