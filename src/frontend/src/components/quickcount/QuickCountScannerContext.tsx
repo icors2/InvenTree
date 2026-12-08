@@ -13,10 +13,13 @@ export type QuickCountScanTarget =
   | 'part'
   | 'location'
   | 'order'
-  | 'qty';
+  | 'qty'
+  | 'move_source'
+  | 'move_destination';
 
 export type QuickCountScannerContextValue = {
   scanTarget: QuickCountScanTarget;
+  setScanTarget: (target: QuickCountScanTarget) => void;
   requestFieldSnap: (target: QuickCountScanTarget) => void;
   clearTargetScan: () => void;
   scannerSectionRef: RefObject<HTMLDivElement | null>;
@@ -66,6 +69,7 @@ export function QuickCountScannerProvider({
   const value = useMemo(
     (): QuickCountScannerContextValue => ({
       scanTarget,
+      setScanTarget,
       requestFieldSnap: requestFieldScan,
       clearTargetScan,
       scannerSectionRef,
@@ -75,6 +79,7 @@ export function QuickCountScannerProvider({
     }),
     [
       scanTarget,
+      setScanTarget,
       requestFieldScan,
       clearTargetScan,
       cameraAvailable,

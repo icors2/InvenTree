@@ -72,7 +72,13 @@ export function useQuickCountScanRouter(
 
       for (const barcode of barcodes) {
         const order = extractOrderRefFromScan(barcode);
-        if (order && target !== 'location' && target !== 'part') {
+        if (
+          order &&
+          target !== 'location' &&
+          target !== 'part' &&
+          target !== 'move_source' &&
+          target !== 'move_destination'
+        ) {
           foldOrder(order);
         } else if (target !== 'order') {
           apiCandidates.push(barcode);
@@ -116,7 +122,12 @@ export function useQuickCountScanRouter(
           continue;
         }
 
-        if (data.stocklocation?.pk && target === 'location') {
+        if (
+          data.stocklocation?.pk &&
+          (target === 'location' ||
+            target === 'move_source' ||
+            target === 'move_destination')
+        ) {
           applyLocationPk(data.stocklocation.pk);
           matchedTarget = true;
         } else if (data.stocklocation?.pk && target === 'placard') {

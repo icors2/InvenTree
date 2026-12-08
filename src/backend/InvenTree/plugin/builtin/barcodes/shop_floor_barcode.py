@@ -28,6 +28,11 @@ from plugin.builtin.barcodes.snap_debug_capture import save_snap_debug_capture
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
 from stock.quick_count_find import execute_quick_count_find
+from stock.quick_count_move_location import (
+    QuickCountMoveLocationError,
+    execute_quick_count_move_location,
+    preview_quick_count_move_location,
+)
 from stock.quick_count_pending_part import (
     PendingPartIpnError,
     get_or_create_pending_category,
@@ -403,6 +408,110 @@ class ShopFloorQuickCountView(View):
         return JsonResponse(result)
 
 
+def _parse_move_location_body(request) -> tuple[int | None, int | None, str]:
+    try:
+        body = json.loads(request.body.decode() or '{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None, None, ''
+
+    if not isinstance(body, dict):
+        return None, None, ''
+
+    notes = str(body.get('notes') or '')
+    try:
+        source_pk = int(body['source'])
+        destination_pk = int(body['destination'])
+    except (KeyError, TypeError, ValueError):
+        return None, None, notes
+
+    return source_pk, destination_pk, notes
+
+
+def _move_location_permission_denied(user) -> bool:
+    return not (
+        check_user_permission(user, StockItem, 'view')
+        and check_user_permission(user, StockLocation, 'view')
+        and check_user_permission(user, Part, 'view')
+    )
+
+
+class ShopFloorMoveLocationPreviewView(View):
+    """Preview stock that would move from source to destination."""
+
+    http_method_names = ['post']
+
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Require a logged-in session."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        """Return confirmation payload without transferring stock."""
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'authentication_required'}, status=401)
+
+        if _move_location_permission_denied(request.user):
+            return JsonResponse({'error': 'permission_denied'}, status=403)
+
+        source_pk, destination_pk, _notes = _parse_move_location_body(request)
+        if source_pk is None or destination_pk is None:
+            return JsonResponse({'error': 'invalid_parameters'}, status=400)
+
+        try:
+            body = preview_quick_count_move_location(source_pk, destination_pk)
+        except QuickCountMoveLocationError as exc:
+            payload = {'error': exc.code, **exc.extra}
+            return JsonResponse(payload, status=exc.status)
+
+        return JsonResponse(body)
+
+
+class ShopFloorMoveLocationView(View):
+    """Move all in-stock rows directly in the source location."""
+
+    http_method_names = ['post']
+
+    @method_decorator(login_required)
+    def dispatch(self, request, *args, **kwargs):
+        """Require a logged-in session."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        """Transfer stock after operator confirmation."""
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'authentication_required'}, status=401)
+
+        if not check_user_permission(request.user, StockItem, 'change'):
+            return JsonResponse({'error': 'permission_denied'}, status=403)
+
+        if _move_location_permission_denied(request.user):
+            return JsonResponse({'error': 'permission_denied'}, status=403)
+
+        source_pk, destination_pk, notes = _parse_move_location_body(request)
+        if source_pk is None or destination_pk is None:
+            return JsonResponse({'error': 'invalid_parameters'}, status=400)
+
+        try:
+            result = execute_quick_count_move_location(
+                user=request.user,
+                source_pk=source_pk,
+                destination_pk=destination_pk,
+                notes=notes,
+            )
+        except QuickCountMoveLocationError as exc:
+            payload = {'error': exc.code, **exc.extra}
+            return JsonResponse(payload, status=exc.status)
+
+        logger.info(
+            'quick_count_move_location',
+            user=request.user.username,
+            source_pk=source_pk,
+            destination_pk=destination_pk,
+            moved=result.get('moved_stock_row_count'),
+        )
+        return JsonResponse(result)
+
+
 class ShopFloorFindView(View):
     """Read-only Quick Count Find: list in-stock rows by part, MO/SO, or location."""
 
@@ -477,7 +586,7 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
         'Match part IPN barcodes, stock location name labels, and '
         'manufacturing/sales order line references from shop floor placards'
     )
-    VERSION = '1.4.2'
+    VERSION = '1.5.0'
     AUTHOR = _("Chris O'Neal InvenTree fork")
 
     # After internal InvenTree barcodes, before supplier-specific plugins.
@@ -608,4 +717,14 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 name='pending-parts',
             ),
             path('find/', ShopFloorFindView.as_view(), name='find'),
+            path(
+                'move-location/preview/',
+                ShopFloorMoveLocationPreviewView.as_view(),
+                name='move-location-preview',
+            ),
+            path(
+                'move-location/',
+                ShopFloorMoveLocationView.as_view(),
+                name='move-location',
+            ),
         ]

@@ -41,6 +41,8 @@ const TARGET_BANNER: Record<
 > = {
   part: t`Snap or scan part IPN — camera above`,
   location: t`Snap or scan location — camera above`,
+  move_source: t`Snap or scan source location — camera above`,
+  move_destination: t`Snap or scan destination location — camera above`,
   order: t`Snap or scan MO/SO — camera above`,
   qty: t`Snap placard to read quantity — camera above`
 };
@@ -155,6 +157,9 @@ export function QuickCountSharedScanner({
   ): 'placard' | 'part' | 'location' | 'order' | 'qty' => {
     if (target === 'placard') {
       return 'placard';
+    }
+    if (target === 'move_source' || target === 'move_destination') {
+      return 'location';
     }
     return target;
   };
