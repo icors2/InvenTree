@@ -8,15 +8,20 @@ import type { ApiFormFieldType } from '@lib/types/Forms';
 import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
 import { StandaloneField } from '../forms/StandaloneField';
 import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
+import type { QuickCountScanTarget } from './QuickCountScannerContext';
 
 export function QuickCountLocationField({
   locationPk,
   locationFieldKey,
+  scanTarget = 'location',
+  scanButtonLabel,
   onLocationResolved,
   onLocationScanError
 }: Readonly<{
   locationPk: number | null;
   locationFieldKey: number;
+  scanTarget?: QuickCountScanTarget;
+  scanButtonLabel?: string;
   onLocationResolved: (pk: number) => void;
   onLocationScanError: (message: string | undefined) => void;
 }>) {
@@ -102,8 +107,8 @@ export function QuickCountLocationField({
           />
         </Box>
         <QuickCountFieldScanButton
-          target='location'
-          label={t`Scan location at top camera`}
+          target={scanTarget}
+          label={scanButtonLabel ?? t`Scan location at top camera`}
         />
       </Group>
     </Stack>

@@ -13,6 +13,10 @@ test('Quick Count - Page', async ({ browser }) => {
       'Type to search in-stock bins by part number, MO/SO, or location'
     )
     .waitFor();
+  await page.getByRole('tab', { name: 'Move Location' }).click();
+  await page
+    .getByText('Scan or snap the source location label, then the destination')
+    .waitFor();
   await page.getByRole('tab', { name: 'Count' }).click();
   await page.getByLabel('barcode-input-scanner').click();
 

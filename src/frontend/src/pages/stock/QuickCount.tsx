@@ -21,6 +21,7 @@ import {
   QuickCountFindPanel
 } from '../../components/quickcount/QuickCountFindPanel';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
+import { QuickCountMoveLocationPanel } from '../../components/quickcount/QuickCountMoveLocationPanel';
 import { QuickCountOrderRefField } from '../../components/quickcount/QuickCountOrderRefField';
 import { QuickCountPendingPartsAdminHint } from '../../components/quickcount/QuickCountPendingPartsAdminHint';
 import { QuickCountQuantityField } from '../../components/quickcount/QuickCountQuantityField';
@@ -744,12 +745,18 @@ function QuickCountWorkbench({
 export default function QuickCount() {
   const user = useUserState();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') === 'find' ? 'find' : 'count';
-  const [activeTab, setActiveTab] = useState<'count' | 'find'>(initialTab);
+  const tabParam = searchParams.get('tab');
+  const initialTab =
+    tabParam === 'find' ? 'find' : tabParam === 'move' ? 'move' : 'count';
+  const [activeTab, setActiveTab] = useState<'count' | 'find' | 'move'>(
+    initialTab
+  );
   const [findHandoff, setFindHandoff] = useState<QuickCountFindHandoff | null>(
     null
   );
-  const [scanTarget, setScanTarget] = useState<QuickCountScanTarget>('placard');
+  const [scanTarget, setScanTarget] = useState<QuickCountScanTarget>(() =>
+    initialTab === 'move' ? 'move_source' : 'placard'
+  );
   const [cameraAvailable, setCameraAvailable] = useState(true);
   const canUsePage = useMemo(
     () =>
@@ -785,11 +792,15 @@ export default function QuickCount() {
         <Tabs
           value={activeTab}
           onChange={(value) => {
-            const next = (value ?? 'count') as 'count' | 'find';
+            const next = (value ?? 'count') as 'count' | 'find' | 'move';
             setActiveTab(next);
             if (next === 'find') {
               setSearchParams({ tab: 'find' }, { replace: true });
+            } else if (next === 'move') {
+              setSearchParams({ tab: 'move' }, { replace: true });
+              setScanTarget('move_source');
             } else {
+              setScanTarget('placard');
               setSearchParams({}, { replace: true });
             }
           }}
@@ -800,6 +811,9 @@ export default function QuickCount() {
             </Tabs.Tab>
             <Tabs.Tab value='find'>
               <Trans>Find</Trans>
+            </Tabs.Tab>
+            <Tabs.Tab value='move'>
+              <Trans>Move Location</Trans>
             </Tabs.Tab>
           </Tabs.List>
 
@@ -814,9 +828,13 @@ export default function QuickCount() {
               onSelectRow={(handoff) => {
                 setFindHandoff(handoff);
                 setActiveTab('count');
+                setScanTarget('placard');
                 setSearchParams({}, { replace: true });
               }}
             />
+          </Tabs.Panel>
+          <Tabs.Panel value='move'>
+            <QuickCountMoveLocationPanel />
           </Tabs.Panel>
         </Tabs>
       </QuickCountScannerProvider>

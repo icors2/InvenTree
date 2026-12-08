@@ -84,7 +84,7 @@ msgstr "Удалить"
 #: src/components/items/ActionDropdown.tsx:284
 #: src/components/items/ActionDropdown.tsx:285
 #: src/components/modals/ReauthenticateModal.tsx:140
-#: src/components/quickcount/QuickCountSharedScanner.tsx:408
+#: src/components/quickcount/QuickCountSharedScanner.tsx:413
 #: src/components/tables/FilterSelectDrawer.tsx:679
 #: src/components/tables/FilterSelectDrawer.tsx:731
 #: src/contexts/ThemeContext.tsx:57
@@ -696,7 +696,7 @@ msgstr "Элементы списка выбора"
 #: src/components/nav/NavigationTree.tsx:441
 #: src/components/nav/NotificationDrawer.tsx:259
 #: src/components/nav/SearchDrawer.tsx:612
-#: src/components/quickcount/QuickCountSharedScanner.tsx:498
+#: src/components/quickcount/QuickCountSharedScanner.tsx:503
 #: src/components/settings/SettingList.tsx:158
 #: src/components/tables/InvenTreeTableHeader.tsx:203
 #: src/components/wizards/ImportPartWizard.tsx:574
@@ -713,7 +713,7 @@ msgstr "Элементы списка выбора"
 #: src/pages/Index/Settings/AccountSettings/SecurityContent.tsx:178
 #: src/pages/Index/Settings/AdminCenter/HomePanel.tsx:116
 #: src/pages/part/PartPricingPanel.tsx:71
-#: src/pages/stock/QuickCount.tsx:507
+#: src/pages/stock/QuickCount.tsx:508
 #: src/states/IconState.tsx:46
 #: src/states/IconState.tsx:76
 #: src/tables/bom/BomTable.tsx:706
@@ -851,7 +851,7 @@ msgstr "Штрихкод"
 
 #: src/components/barcodes/BarcodeInput.tsx:67
 #: src/components/barcodes/BarcodeKeyboardInput.tsx:18
-#: src/components/quickcount/QuickCountSharedScanner.tsx:506
+#: src/components/quickcount/QuickCountSharedScanner.tsx:511
 #: src/defaults/actions.tsx:173
 msgid "Scan"
 msgstr "Сканировать"
@@ -914,7 +914,7 @@ msgstr "Не удалось обработать штрихкод"
 
 #: src/components/barcodes/BarcodeScanDialog.tsx:208
 #: src/pages/Index/Scan.tsx:135
-#: src/pages/stock/QuickCount.tsx:244
+#: src/pages/stock/QuickCount.tsx:245
 msgid "Failed to scan barcode"
 msgstr "Ошибка сканирования штрихкода"
 
@@ -1515,8 +1515,8 @@ msgstr ""
 #: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:40
 #: src/components/nav/NavigationDrawer.tsx:122
 #: src/defaults/actions.tsx:184
-#: src/pages/stock/QuickCount.tsx:765
-#: src/pages/stock/QuickCount.tsx:778
+#: src/pages/stock/QuickCount.tsx:776
+#: src/pages/stock/QuickCount.tsx:789
 msgid "Quick Count"
 msgstr ""
 
@@ -2929,7 +2929,7 @@ msgstr "Редактировать"
 
 #: src/components/items/RoleTable.tsx:149
 #: src/forms/StockForms.tsx:1685
-#: src/pages/stock/QuickCount.tsx:719
+#: src/pages/stock/QuickCount.tsx:720
 #: src/tables/stock/StockItemTestResultTable.tsx:372
 msgid "Add"
 msgstr "Добавить"
@@ -3962,6 +3962,8 @@ msgid "MO/SO"
 msgstr ""
 
 #: src/components/quickcount/QuickCountFindPanel.tsx:143
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:387
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:410
 #: src/components/quickcount/QuickCountPlacardChecklist.tsx:62
 #: src/components/render/Stock.tsx:37
 #: src/components/render/Stock.tsx:112
@@ -3984,7 +3986,7 @@ msgstr ""
 #: src/forms/StockForms.tsx:1931
 #: src/pages/Index/Settings/AccountSettings/AccountDetailPanel.tsx:88
 #: src/pages/core/UserDetailsPanel.tsx:136
-#: src/pages/stock/QuickCount.tsx:614
+#: src/pages/stock/QuickCount.tsx:615
 #: src/pages/stock/StockDetailsPanel.tsx:237
 #: src/tables/general/AuditLogTable.tsx:246
 msgid "Location"
@@ -4031,25 +4033,26 @@ msgstr ""
 #~ msgid "Field scan"
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountLocationField.tsx:50
+#: src/components/quickcount/QuickCountLocationField.tsx:55
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:168
 msgid "Location not found"
 msgstr ""
 
-#: src/components/quickcount/QuickCountLocationField.tsx:65
+#: src/components/quickcount/QuickCountLocationField.tsx:70
 msgid "Scan the location label (or type code and press Enter)"
 msgstr ""
 
-#: src/components/quickcount/QuickCountLocationField.tsx:93
+#: src/components/quickcount/QuickCountLocationField.tsx:98
 msgid "Stock location"
 msgstr "Stock location"
 
 #: src/components/quickcount/QuickCountLocationField.tsx:106
-msgid "Scan location at top camera"
-msgstr ""
-
-#: src/components/quickcount/QuickCountLocationField.tsx:106
 #~ msgid "Scan location barcode"
 #~ msgstr ""
+
+#: src/components/quickcount/QuickCountLocationField.tsx:111
+msgid "Scan location at top camera"
+msgstr ""
 
 #: src/components/quickcount/QuickCountLocationField.tsx:112
 #~ msgid "Set location"
@@ -4058,6 +4061,131 @@ msgstr ""
 #: src/components/quickcount/QuickCountLocationField.tsx:118
 #~ msgid "Location selected"
 #~ msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:50
+msgid "Source and destination must be different locations."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:52
+msgid "This location has no in-stock items to move."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:54
+msgid "The destination is a parent location and cannot hold stock directly."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:58
+msgid "Location not found."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:60
+msgid "You do not have permission to view stock for this move."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:62
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:279
+msgid "Could not load move preview."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:278
+msgid "Move location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:325
+msgid "You do not have permission to transfer stock."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:340
+msgid "Move failed"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:341
+msgid "Stock transfer did not complete."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:351
+msgid "Scan or snap the source location label, then the destination. Review the list before confirming — only items stored directly in the source bin move (not sub-locations)."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:376
+msgid "1. Source location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:382
+msgid "Scan source at top camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:399
+msgid "2. Destination location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:405
+msgid "Scan destination at top camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:416
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:485
+msgid "Start over"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:427
+msgid "3. Confirm move"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:433
+msgid "Loading items…"
+msgstr ""
+
+#. placeholder {0}: locationLabel(preview.source)
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:440
+msgid "From: {0}"
+msgstr ""
+
+#. placeholder {0}: locationLabel(preview.destination)
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:445
+msgid "To: {0}"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:452
+msgid "Cannot move"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:458
+msgid "Sub-locations"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:459
+msgid "Stock in child locations below this bin is not included in this move:"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:467
+msgid "items"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:495
+#: src/forms/StockForms.tsx:1519
+msgid "Move"
+msgstr "Переместить"
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:500
+msgid "Transferring stock requires stock change permission."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:510
+msgid "Move complete"
+msgstr ""
+
+#. placeholder {0}: result.moved_stock_row_count ?? 0
+#. placeholder {1}: result.distinct_part_count ?? 0
+#. placeholder {2}: locationLabel(result.source)
+#. placeholder {3}: locationLabel(result.destination)
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:513
+msgid "Moved {0} stock row(s) ({1} part type(s)) from {2} to {3}."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:521
+msgid "Move another location"
+msgstr ""
 
 #: src/components/quickcount/QuickCountOrderRefField.tsx:53
 msgid "Not an order barcode"
@@ -4206,10 +4334,18 @@ msgid "Snap or scan location — camera above"
 msgstr ""
 
 #: src/components/quickcount/QuickCountSharedScanner.tsx:44
-msgid "Snap or scan MO/SO — camera above"
+msgid "Snap or scan source location — camera above"
 msgstr ""
 
 #: src/components/quickcount/QuickCountSharedScanner.tsx:45
+msgid "Snap or scan destination location — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:46
+msgid "Snap or scan MO/SO — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:47
 msgid "Snap placard to read quantity — camera above"
 msgstr ""
 
@@ -4229,31 +4365,31 @@ msgstr ""
 #~ msgid "Try again in a moment or use the field file capture if the camera is blocked."
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:289
+#: src/components/quickcount/QuickCountSharedScanner.tsx:294
 msgid "Camera not ready"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:290
+#: src/components/quickcount/QuickCountSharedScanner.tsx:295
 msgid "Allow camera access or try again. The preview timed out."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:305
+#: src/components/quickcount/QuickCountSharedScanner.tsx:310
 msgid "In-page camera snap failed"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:307
+#: src/components/quickcount/QuickCountSharedScanner.tsx:312
 msgid "Use “Use iPad camera app” below if the live preview will not capture."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:308
+#: src/components/quickcount/QuickCountSharedScanner.tsx:313
 msgid "Check camera permission and try again."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:323
+#: src/components/quickcount/QuickCountSharedScanner.tsx:328
 msgid "Camera timed out"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:324
+#: src/components/quickcount/QuickCountSharedScanner.tsx:329
 msgid "Snap took too long. Cancel field scan or try again."
 msgstr ""
 
@@ -4261,31 +4397,31 @@ msgstr ""
 #~ msgid "Live preview only — tap Snap when the placard is in focus."
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:347
+#: src/components/quickcount/QuickCountSharedScanner.tsx:352
 msgid "Snap placard"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:349
+#: src/components/quickcount/QuickCountSharedScanner.tsx:354
 msgid "Snap location"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:351
+#: src/components/quickcount/QuickCountSharedScanner.tsx:356
 msgid "Snap MO/SO"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:352
+#: src/components/quickcount/QuickCountSharedScanner.tsx:357
 msgid "Snap for quantity"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:394
+#: src/components/quickcount/QuickCountSharedScanner.tsx:399
 msgid "Camera"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:443
+#: src/components/quickcount/QuickCountSharedScanner.tsx:448
 msgid "Use iPad camera app"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:447
+#: src/components/quickcount/QuickCountSharedScanner.tsx:452
 msgid "Snap uses the live preview above. The iPad camera app is optional and opens only from the button below it."
 msgstr ""
 
@@ -7056,10 +7192,6 @@ msgstr "Переместить в местоположение по умолча
 msgid "Merge into existing stock"
 msgstr "Объединить с существующим запасом"
 
-#: src/forms/StockForms.tsx:1519
-msgid "Move"
-msgstr "Переместить"
-
 #: src/forms/StockForms.tsx:1567
 msgid "Return"
 msgstr "Возврат"
@@ -7073,7 +7205,7 @@ msgid "Stock transaction notes"
 msgstr "Примечания к складской операции"
 
 #: src/forms/StockForms.tsx:1724
-#: src/pages/stock/QuickCount.tsx:799
+#: src/pages/stock/QuickCount.tsx:814
 msgid "Count"
 msgstr "Количество"
 
@@ -7083,7 +7215,7 @@ msgid "Add Stock"
 msgstr "Увеличить склад"
 
 #: src/forms/StockForms.tsx:2003
-#: src/pages/stock/QuickCount.tsx:485
+#: src/pages/stock/QuickCount.tsx:486
 msgid "Stock added"
 msgstr "Запас добавлен"
 
@@ -7097,7 +7229,7 @@ msgid "Remove Stock"
 msgstr "Уменьшить склад"
 
 #: src/forms/StockForms.tsx:2018
-#: src/pages/stock/QuickCount.tsx:485
+#: src/pages/stock/QuickCount.tsx:486
 msgid "Stock removed"
 msgstr "Запас удален"
 
@@ -7477,8 +7609,8 @@ msgstr "Вы уверены, что хотите удалить этот эле�
 
 #. placeholder {0}: data.unmatched_part_ipn
 #. placeholder {0}: result.unmatched_part_ipn
-#: src/hooks/UseQuickCountScanRouter.ts:112
-#: src/pages/stock/QuickCount.tsx:285
+#: src/hooks/UseQuickCountScanRouter.ts:118
+#: src/pages/stock/QuickCount.tsx:286
 msgid "No part with IPN {0}"
 msgstr ""
 
@@ -7972,7 +8104,7 @@ msgid "Failed to fetch instance data"
 msgstr "Не удалось получить данные"
 
 #: src/pages/Index/Scan.tsx:136
-#: src/pages/stock/QuickCount.tsx:243
+#: src/pages/stock/QuickCount.tsx:244
 msgid "Scan Error"
 msgstr "Ошибка сканирования"
 
@@ -11544,145 +11676,149 @@ msgstr ""
 #~ msgid "Scan parts and placards to count stock on the shop floor. Location is remembered between parts."
 #~ msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:359
+#: src/pages/stock/QuickCount.tsx:360
 msgid "Scan a part first"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:361
+#: src/pages/stock/QuickCount.tsx:362
 msgid "Subtract needs an existing part in the database"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:363
+#: src/pages/stock/QuickCount.tsx:364
 msgid "Scan or select a stock location"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:364
+#: src/pages/stock/QuickCount.tsx:365
 msgid "Enter a positive quantity"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:384
+#: src/pages/stock/QuickCount.tsx:385
 msgid "Incomplete"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:397
-#: src/pages/stock/QuickCount.tsx:406
-#: src/pages/stock/QuickCount.tsx:766
+#: src/pages/stock/QuickCount.tsx:398
+#: src/pages/stock/QuickCount.tsx:407
+#: src/pages/stock/QuickCount.tsx:777
 msgid "Permission denied"
 msgstr "Permission denied"
 
-#: src/pages/stock/QuickCount.tsx:398
+#: src/pages/stock/QuickCount.tsx:399
 msgid "You do not have permission to add stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:407
+#: src/pages/stock/QuickCount.tsx:408
 msgid "You do not have permission to remove stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:447
+#: src/pages/stock/QuickCount.tsx:448
 msgid "+{committedQty} {partLabel} at {committedLocationLabel}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:448
+#: src/pages/stock/QuickCount.tsx:449
 msgid "−{committedQty} {partLabel} at {committedLocationLabel}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:459
+#: src/pages/stock/QuickCount.tsx:460
 msgid "Flagged for review"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:460
+#: src/pages/stock/QuickCount.tsx:461
 msgid "Stock was added under a placeholder part. An administrator can review pending parts in the parts list."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:475
+#: src/pages/stock/QuickCount.tsx:476
 msgid "MO/SO fallback"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:476
+#: src/pages/stock/QuickCount.tsx:477
 msgid "No (or not enough) stock for that MO/SO; quantity was taken from other items at this location (Kanban / mixed bin)."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:495
+#: src/pages/stock/QuickCount.tsx:496
 msgid "Not enough stock"
 msgstr ""
 
 #. placeholder {0}: error.requested
 #. placeholder {1}: error.available
-#: src/pages/stock/QuickCount.tsx:496
+#: src/pages/stock/QuickCount.tsx:497
 msgid "Requested {0}, but only {1} available at this location for this part."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:501
+#: src/pages/stock/QuickCount.tsx:502
 msgid "No matching stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:502
+#: src/pages/stock/QuickCount.tsx:503
 msgid "No stock item at this location for this part and MO/SO"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:508
+#: src/pages/stock/QuickCount.tsx:509
 msgid "Stock update failed"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:540
+#: src/pages/stock/QuickCount.tsx:541
 msgid "Snap a photo of each placard with the camera above, or use field scan buttons and the wedge scanner. Location is remembered between parts."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:550
+#: src/pages/stock/QuickCount.tsx:551
 msgid "Restored after reload"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:554
+#: src/pages/stock/QuickCount.tsx:555
 msgid "Safari reloaded this tab; your in-progress Quick Count fields were restored from this session."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:564
+#: src/pages/stock/QuickCount.tsx:565
 msgid "No part with IPN {unknownPartIpn}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:567
+#: src/pages/stock/QuickCount.tsx:568
 msgid "The barcode was read successfully, but no part uses this IPN in InvenTree."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:573
+#: src/pages/stock/QuickCount.tsx:574
 msgid "Subtract is not available until a real part exists with stock at this location."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:585
+#: src/pages/stock/QuickCount.tsx:586
 msgid "Count anyway and flag for admin"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:622
+#: src/pages/stock/QuickCount.tsx:623
 msgid "MO/SO optional"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:623
+#: src/pages/stock/QuickCount.tsx:624
 msgid "No manufacturing or sales order is set. Subtract may not find stock without a matching order reference on the item."
 msgstr ""
 
 #. placeholder {0}: part.pk
-#: src/pages/stock/QuickCount.tsx:643
+#: src/pages/stock/QuickCount.tsx:644
 msgid "Part #{0}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:659
+#: src/pages/stock/QuickCount.tsx:660
 msgid "View part"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:689
+#: src/pages/stock/QuickCount.tsx:690
 msgid "System quantity at this bin: {systemQtyHint} (enter your physical count below)."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:732
+#: src/pages/stock/QuickCount.tsx:733
 msgid "Subtract"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:767
+#: src/pages/stock/QuickCount.tsx:778
 msgid "Quick Count needs view access to parts, stock locations, and stock items."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:802
+#: src/pages/stock/QuickCount.tsx:817
 msgid "Find"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:820
+msgid "Move Location"
 msgstr ""
 
 #: src/pages/stock/StockDetail.tsx:155
