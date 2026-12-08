@@ -19,21 +19,24 @@ case-insensitively (contains). Result rows sort by match quality (exact IPN,
 IPN prefix, IPN contains, name contains) before the usual recency/location
 ordering. ``resolved.part`` is set only when exactly one part has an exact IPN
 match; otherwise it is null while ``results`` may still list multiple parts.
+Partial part search considers at most ``PART_SEARCH_MAX_PARTS`` (250) parts and
+aggregates stock in the database (group-by) instead of loading every matching
+stock row into memory before applying the 200-row response cap.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from django.db.models import Q
+from django.db.models import Max, Q, Sum
+from django.db.models.fields.json import KeyTextTransform
 
 from part.models import Part, PartCategory
 from plugin import registry
-from stock.models import StockItem
+from stock.models import StockItem, StockLocation
 from stock.quick_count_pending_part import (
     METADATA_FLAG,
     PLUGIN_SLUG,
@@ -44,6 +47,7 @@ from stock.quick_count_subtract_plan import normalize_order_ref
 SearchType = Literal['part', 'order', 'location']
 FIND_RESULT_CAP = 200
 PART_PARTIAL_MIN_LENGTH = 3
+PART_SEARCH_MAX_PARTS = 250
 
 PART_RANK_EXACT = 0
 PART_RANK_IPN_PREFIX = 1
@@ -94,12 +98,7 @@ def _quantity_for_response(total: Decimal) -> float:
 
 
 def _in_stock_queryset():
-    return (
-        StockItem.objects
-        .filter(StockItem.IN_STOCK_FILTER)
-        .select_related('part', 'location')
-        .order_by('pk')
-    )
+    return StockItem.objects.filter(StockItem.IN_STOCK_FILTER)
 
 
 def _part_match_rank(part: Part, query: str) -> int | None:
@@ -144,7 +143,12 @@ def _parts_for_part_search(query: str) -> tuple[list[Part], dict[int, int]]:
         return [], {}
 
     ranked.sort()
-    return [part for _rank, _ipn, _pk, part in ranked], ranks
+    parts = [part for _rank, _ipn, _pk, part in ranked]
+    if len(parts) > PART_SEARCH_MAX_PARTS:
+        parts = parts[:PART_SEARCH_MAX_PARTS]
+        allowed = {part.pk for part in parts}
+        ranks = {pk: rank for pk, rank in ranks.items() if pk in allowed}
+    return parts, ranks
 
 
 def _order_ref_filter(normalized_ref: str) -> Q:
@@ -155,50 +159,83 @@ def _order_ref_filter(normalized_ref: str) -> Q:
     return exact
 
 
-def _aggregate_rows(
-    items: list[StockItem],
+def _mock_group_keys(stock_qs) -> set[tuple[int, int, str | None]]:
+    """Distinct grouped keys that include mock metadata (streamed, not full rows)."""
+    keys: set[tuple[int, int, str | None]] = set()
+    mock_qs = (
+        stock_qs
+        .filter(metadata__mock=True)
+        .annotate(order_ref_raw=KeyTextTransform('order_ref', 'metadata'))
+        .values('location_id', 'part_id', 'order_ref_raw')
+        .distinct()
+    )
+    for row in mock_qs.iterator():
+        keys.add((
+            row['location_id'],
+            row['part_id'],
+            normalize_order_ref(row['order_ref_raw']) or None,
+        ))
+    return keys
+
+
+def _aggregate_stock_queryset(
+    stock_qs,
     pending_category_pk: int | None,
     *,
     part_ranks: dict[int, int] | None = None,
 ) -> list[FindResultRow]:
-    groups: dict[tuple[int, int, str | None], dict[str, Any]] = defaultdict(
-        lambda: {'quantity': Decimal('0'), 'updated': None, 'mock': False, 'item': None}
+    """Aggregate in-stock rows in the database, then hydrate part/location labels."""
+    qs = stock_qs.filter(location_id__isnull=False)
+    mock_keys = _mock_group_keys(qs)
+
+    grouped = (
+        qs
+        .annotate(order_ref_raw=KeyTextTransform('order_ref', 'metadata'))
+        .values('location_id', 'part_id', 'order_ref_raw')
+        .annotate(quantity=Sum('quantity'), updated=Max('updated'))
     )
 
-    for item in items:
-        if item.location_id is None:
-            continue
-        meta_ref = normalize_order_ref(item.get_metadata('order_ref'))
-        key = (item.location_id, item.part_id, meta_ref or None)
-        bucket = groups[key]
-        bucket['quantity'] += Decimal(str(item.quantity))
-        bucket['item'] = item
-        if item.updated:
-            prev = bucket['updated']
-            if prev is None or item.updated > prev:
-                bucket['updated'] = item.updated
-        if item.get_metadata('mock'):
-            bucket['mock'] = True
+    interim: list[dict[str, Any]] = []
+    part_ids: set[int] = set()
+    location_ids: set[int] = set()
+    for row in grouped.iterator():
+        location_id = row['location_id']
+        part_id = row['part_id']
+        order_ref = normalize_order_ref(row['order_ref_raw']) or None
+        part_ids.add(part_id)
+        location_ids.add(location_id)
+        group_key = (location_id, part_id, order_ref)
+        interim.append({
+            'location_id': location_id,
+            'part_id': part_id,
+            'order_ref': order_ref,
+            'quantity': Decimal(str(row['quantity'])),
+            'updated': row['updated'],
+            'mock': group_key in mock_keys,
+        })
+
+    parts_by_pk = Part.objects.in_bulk(part_ids)
+    locations_by_pk = StockLocation.objects.in_bulk(location_ids)
 
     rows: list[FindResultRow] = []
-    for (location_pk, part_pk, order_ref), bucket in groups.items():
-        sample: StockItem = bucket['item']
-        location = sample.location
-        part = sample.part
-        updated = bucket['updated'] or sample.updated
+    for entry in interim:
+        part = parts_by_pk.get(entry['part_id'])
+        location = locations_by_pk.get(entry['location_id'])
+        if part is None or location is None:
+            continue
         rows.append(
             FindResultRow(
-                location_pk=location_pk,
-                location_name=location.name if location else '',
-                location_path=(location.pathstring if location else '') or '',
-                part_pk=part_pk,
+                location_pk=entry['location_id'],
+                location_name=location.name,
+                location_path=location.pathstring or '',
+                part_pk=entry['part_id'],
                 part_ipn=part.IPN or '',
                 part_name=part.name,
                 part_pending=_part_pending(part, pending_category_pk),
-                order_ref=order_ref,
-                quantity=_quantity_for_response(bucket['quantity']),
-                updated=updated,
-                mock=bucket['mock'],
+                order_ref=entry['order_ref'],
+                quantity=_quantity_for_response(entry['quantity']),
+                updated=entry['updated'],
+                mock=entry['mock'],
             )
         )
 
@@ -267,8 +304,7 @@ def execute_quick_count_find(
     resolved: dict[str, Any] = {'part': None, 'location': None, 'order_ref': None}
     error: str | None = None
     location_ambiguous_message: str | None = None
-    items: list[StockItem] = []
-
+    stock_qs = base.none()
     part_ranks: dict[int, int] | None = None
 
     if search_type == 'part':
@@ -284,7 +320,7 @@ def execute_quick_count_find(
                 resolved['part'] = _part_dict(
                     exact, _part_pending(exact, pending_category_pk)
                 )
-            items = list(base.filter(part_id__in=[part.pk for part in parts]))
+            stock_qs = base.filter(part_id__in=[part.pk for part in parts])
 
     elif search_type == 'order':
         ref = normalize_order_ref(normalized_query)
@@ -298,7 +334,7 @@ def execute_quick_count_find(
                 400,
             )
         resolved['order_ref'] = ref
-        items = list(base.filter(_order_ref_filter(ref)))
+        stock_qs = base.filter(_order_ref_filter(ref))
 
     elif search_type == 'location':
         location, loc_error = resolve_stock_location_by_name(normalized_query)
@@ -320,10 +356,10 @@ def execute_quick_count_find(
                 'name': location.name,
                 'path': location.pathstring or '',
             }
-            items = list(base.filter(location_id=location.pk))
+            stock_qs = base.filter(location_id=location.pk)
 
-    rows = _aggregate_rows(
-        items,
+    rows = _aggregate_stock_queryset(
+        stock_qs,
         pending_category_pk,
         part_ranks=part_ranks if search_type == 'part' else None,
     )
