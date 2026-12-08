@@ -477,7 +477,7 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
         'Match part IPN barcodes, stock location name labels, and '
         'manufacturing/sales order line references from shop floor placards'
     )
-    VERSION = '1.4.1'
+    VERSION = '1.4.2'
     AUTHOR = _("Chris O'Neal InvenTree fork")
 
     # After internal InvenTree barcodes, before supplier-specific plugins.

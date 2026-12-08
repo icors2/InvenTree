@@ -363,6 +363,26 @@ class QuickCountFindTests(InvenTreeAPITestCase):
         self.assertEqual(data['error'], 'location_ambiguous')
         self.assertIn('location_ambiguous_message', data)
 
+    def test_part_description_on_results(self):
+        """Each result row includes trimmed part description or empty string."""
+        described = Part.objects.create(
+            name='SYN-DESC-IPN',
+            IPN='SYN-DESC-IPN',
+            description='  Synthetic find description  ',
+        )
+        named = Part.objects.create(
+            name='SYN-DESC-NAME', IPN='SYN-DESC-NAMED', description=''
+        )
+        StockItem.objects.create(part=described, location=self.shelf_z, quantity=2)
+        StockItem.objects.create(part=named, location=self.area_1, quantity=1)
+        data = _post_find(self, self.user, {'search_type': 'part', 'query': 'SYN-DESC'})
+        self.assertIsNone(data['error'])
+        by_ipn = {row['part_ipn']: row for row in data['results']}
+        self.assertEqual(
+            by_ipn['SYN-DESC-IPN']['part_description'], 'Synthetic find description'
+        )
+        self.assertEqual(by_ipn['SYN-DESC-NAMED']['part_description'], '')
+
     def test_mock_flag(self):
         """Mock metadata is exposed on grouped result rows."""
         data = _post_find(

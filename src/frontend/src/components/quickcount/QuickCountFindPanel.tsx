@@ -21,6 +21,7 @@ import {
   postQuickCountFind
 } from '../../hooks/UseQuickCountFind';
 import type { QuickCountPart } from '../../hooks/UseQuickCountStock';
+import { quickCountPartPrimaryLabel } from './quickCountPartDisplay';
 
 export type QuickCountFindHandoff = {
   part: QuickCountPart;
@@ -227,9 +228,16 @@ export function QuickCountFindPanel({
               </Text>
             )}
             {showPartOnRows && (
-              <Text size='sm' fw={searchType === 'part' ? 600 : undefined}>
-                {row.part_ipn} — {row.part_name}
-              </Text>
+              <Stack gap={2}>
+                <Text size='sm' fw={searchType === 'part' ? 600 : undefined}>
+                  {quickCountPartPrimaryLabel(row.part_ipn, row.part_name)}
+                </Text>
+                {row.part_description?.trim() ? (
+                  <Text size='sm' c='dimmed' lineClamp={1}>
+                    {row.part_description}
+                  </Text>
+                ) : null}
+              </Stack>
             )}
             <Text size='sm' c='dimmed'>
               {row.order_ref ? row.order_ref : <Trans>No MO/SO</Trans>}
