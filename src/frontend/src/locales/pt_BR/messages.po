@@ -713,7 +713,7 @@ msgstr "Itens de seleção"
 #: src/pages/Index/Settings/AccountSettings/SecurityContent.tsx:178
 #: src/pages/Index/Settings/AdminCenter/HomePanel.tsx:116
 #: src/pages/part/PartPricingPanel.tsx:71
-#: src/pages/stock/QuickCount.tsx:506
+#: src/pages/stock/QuickCount.tsx:507
 #: src/states/IconState.tsx:46
 #: src/states/IconState.tsx:76
 #: src/tables/bom/BomTable.tsx:706
@@ -914,7 +914,7 @@ msgstr "Falha ao ler código de barras"
 
 #: src/components/barcodes/BarcodeScanDialog.tsx:208
 #: src/pages/Index/Scan.tsx:135
-#: src/pages/stock/QuickCount.tsx:243
+#: src/pages/stock/QuickCount.tsx:244
 msgid "Failed to scan barcode"
 msgstr "Falha ao ler código de barras"
 
@@ -1515,8 +1515,8 @@ msgstr ""
 #: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:40
 #: src/components/nav/NavigationDrawer.tsx:122
 #: src/defaults/actions.tsx:184
-#: src/pages/stock/QuickCount.tsx:770
-#: src/pages/stock/QuickCount.tsx:783
+#: src/pages/stock/QuickCount.tsx:765
+#: src/pages/stock/QuickCount.tsx:778
 msgid "Quick Count"
 msgstr ""
 
@@ -2929,7 +2929,7 @@ msgstr "Alterar"
 
 #: src/components/items/RoleTable.tsx:149
 #: src/forms/StockForms.tsx:1685
-#: src/pages/stock/QuickCount.tsx:724
+#: src/pages/stock/QuickCount.tsx:719
 #: src/tables/stock/StockItemTestResultTable.tsx:372
 msgid "Add"
 msgstr "Adicionar"
@@ -3899,31 +3899,31 @@ msgstr "Nenhuma pré-visualização disponível para este modelo."
 msgid "Shipment"
 msgstr "Remessa"
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:43
+#: src/components/quickcount/QuickCountFindPanel.tsx:44
 msgid "No matching parts found for this search."
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:46
+#: src/components/quickcount/QuickCountFindPanel.tsx:47
 msgid "Matching parts exist, but none have in-stock quantity on hand."
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:49
+#: src/components/quickcount/QuickCountFindPanel.tsx:50
 msgid "No in-stock items are tagged with this MO/SO."
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:51
+#: src/components/quickcount/QuickCountFindPanel.tsx:52
 msgid "This location has no in-stock items."
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:53
+#: src/components/quickcount/QuickCountFindPanel.tsx:54
 msgid "No stock location matches this name."
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:57
+#: src/components/quickcount/QuickCountFindPanel.tsx:58
 msgid "Multiple locations match this name. Use the exact name from InvenTree."
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:60
+#: src/components/quickcount/QuickCountFindPanel.tsx:61
 msgid "This is a parent location and does not hold stock directly."
 msgstr ""
 
@@ -3935,11 +3935,11 @@ msgstr ""
 #~ msgid "Part found, but there is no in-stock quantity on hand."
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:90
+#: src/components/quickcount/QuickCountFindPanel.tsx:91
 msgid "Type a value to search."
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:101
+#: src/components/quickcount/QuickCountFindPanel.tsx:102
 msgid "Find search failed. Try again."
 msgstr ""
 
@@ -3984,7 +3984,7 @@ msgstr ""
 #: src/forms/StockForms.tsx:1931
 #: src/pages/Index/Settings/AccountSettings/AccountDetailPanel.tsx:88
 #: src/pages/core/UserDetailsPanel.tsx:136
-#: src/pages/stock/QuickCount.tsx:613
+#: src/pages/stock/QuickCount.tsx:614
 #: src/pages/stock/StockDetailsPanel.tsx:237
 #: src/tables/general/AuditLogTable.tsx:246
 msgid "Location"
@@ -4011,15 +4011,15 @@ msgstr ""
 #~ msgid "This placard did not provide a value for the selected search type."
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:236
+#: src/components/quickcount/QuickCountFindPanel.tsx:243
 msgid "No MO/SO"
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:241
+#: src/components/quickcount/QuickCountFindPanel.tsx:248
 msgid "Pending review"
 msgstr ""
 
-#: src/components/quickcount/QuickCountFindPanel.tsx:246
+#: src/components/quickcount/QuickCountFindPanel.tsx:253
 msgid "Mock"
 msgstr ""
 
@@ -7073,7 +7073,7 @@ msgid "Stock transaction notes"
 msgstr "Notas da transação de estoque"
 
 #: src/forms/StockForms.tsx:1724
-#: src/pages/stock/QuickCount.tsx:804
+#: src/pages/stock/QuickCount.tsx:799
 msgid "Count"
 msgstr "Contar"
 
@@ -7083,7 +7083,7 @@ msgid "Add Stock"
 msgstr "Adicionar estoque"
 
 #: src/forms/StockForms.tsx:2003
-#: src/pages/stock/QuickCount.tsx:484
+#: src/pages/stock/QuickCount.tsx:485
 msgid "Stock added"
 msgstr "Estoque adicionado"
 
@@ -7097,7 +7097,7 @@ msgid "Remove Stock"
 msgstr "Remover estoque"
 
 #: src/forms/StockForms.tsx:2018
-#: src/pages/stock/QuickCount.tsx:484
+#: src/pages/stock/QuickCount.tsx:485
 msgid "Stock removed"
 msgstr "Estoque removido"
 
@@ -7478,7 +7478,7 @@ msgstr "Tem certeza que deseja remover este item?"
 #. placeholder {0}: data.unmatched_part_ipn
 #. placeholder {0}: result.unmatched_part_ipn
 #: src/hooks/UseQuickCountScanRouter.ts:112
-#: src/pages/stock/QuickCount.tsx:284
+#: src/pages/stock/QuickCount.tsx:285
 msgid "No part with IPN {0}"
 msgstr ""
 
@@ -7972,7 +7972,7 @@ msgid "Failed to fetch instance data"
 msgstr "Falha ao buscar dados da instância"
 
 #: src/pages/Index/Scan.tsx:136
-#: src/pages/stock/QuickCount.tsx:242
+#: src/pages/stock/QuickCount.tsx:243
 msgid "Scan Error"
 msgstr "Erro no leitura"
 
@@ -11544,119 +11544,119 @@ msgstr "Ações do tipo de local"
 #~ msgid "Scan parts and placards to count stock on the shop floor. Location is remembered between parts."
 #~ msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:358
+#: src/pages/stock/QuickCount.tsx:359
 msgid "Scan a part first"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:360
+#: src/pages/stock/QuickCount.tsx:361
 msgid "Subtract needs an existing part in the database"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:362
+#: src/pages/stock/QuickCount.tsx:363
 msgid "Scan or select a stock location"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:363
+#: src/pages/stock/QuickCount.tsx:364
 msgid "Enter a positive quantity"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:383
+#: src/pages/stock/QuickCount.tsx:384
 msgid "Incomplete"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:396
-#: src/pages/stock/QuickCount.tsx:405
-#: src/pages/stock/QuickCount.tsx:771
+#: src/pages/stock/QuickCount.tsx:397
+#: src/pages/stock/QuickCount.tsx:406
+#: src/pages/stock/QuickCount.tsx:766
 msgid "Permission denied"
 msgstr "Permission denied"
 
-#: src/pages/stock/QuickCount.tsx:397
+#: src/pages/stock/QuickCount.tsx:398
 msgid "You do not have permission to add stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:406
+#: src/pages/stock/QuickCount.tsx:407
 msgid "You do not have permission to remove stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:446
+#: src/pages/stock/QuickCount.tsx:447
 msgid "+{committedQty} {partLabel} at {committedLocationLabel}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:447
+#: src/pages/stock/QuickCount.tsx:448
 msgid "−{committedQty} {partLabel} at {committedLocationLabel}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:458
+#: src/pages/stock/QuickCount.tsx:459
 msgid "Flagged for review"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:459
+#: src/pages/stock/QuickCount.tsx:460
 msgid "Stock was added under a placeholder part. An administrator can review pending parts in the parts list."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:474
+#: src/pages/stock/QuickCount.tsx:475
 msgid "MO/SO fallback"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:475
+#: src/pages/stock/QuickCount.tsx:476
 msgid "No (or not enough) stock for that MO/SO; quantity was taken from other items at this location (Kanban / mixed bin)."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:494
+#: src/pages/stock/QuickCount.tsx:495
 msgid "Not enough stock"
 msgstr ""
 
 #. placeholder {0}: error.requested
 #. placeholder {1}: error.available
-#: src/pages/stock/QuickCount.tsx:495
+#: src/pages/stock/QuickCount.tsx:496
 msgid "Requested {0}, but only {1} available at this location for this part."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:500
+#: src/pages/stock/QuickCount.tsx:501
 msgid "No matching stock"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:501
+#: src/pages/stock/QuickCount.tsx:502
 msgid "No stock item at this location for this part and MO/SO"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:507
+#: src/pages/stock/QuickCount.tsx:508
 msgid "Stock update failed"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:539
+#: src/pages/stock/QuickCount.tsx:540
 msgid "Snap a photo of each placard with the camera above, or use field scan buttons and the wedge scanner. Location is remembered between parts."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:549
+#: src/pages/stock/QuickCount.tsx:550
 msgid "Restored after reload"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:553
+#: src/pages/stock/QuickCount.tsx:554
 msgid "Safari reloaded this tab; your in-progress Quick Count fields were restored from this session."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:563
+#: src/pages/stock/QuickCount.tsx:564
 msgid "No part with IPN {unknownPartIpn}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:566
+#: src/pages/stock/QuickCount.tsx:567
 msgid "The barcode was read successfully, but no part uses this IPN in InvenTree."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:572
+#: src/pages/stock/QuickCount.tsx:573
 msgid "Subtract is not available until a real part exists with stock at this location."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:584
+#: src/pages/stock/QuickCount.tsx:585
 msgid "Count anyway and flag for admin"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:621
+#: src/pages/stock/QuickCount.tsx:622
 msgid "MO/SO optional"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:622
+#: src/pages/stock/QuickCount.tsx:623
 msgid "No manufacturing or sales order is set. Subtract may not find stock without a matching order reference on the item."
 msgstr ""
 
@@ -11665,23 +11665,23 @@ msgstr ""
 msgid "Part #{0}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:664
+#: src/pages/stock/QuickCount.tsx:659
 msgid "View part"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:694
+#: src/pages/stock/QuickCount.tsx:689
 msgid "System quantity at this bin: {systemQtyHint} (enter your physical count below)."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:737
+#: src/pages/stock/QuickCount.tsx:732
 msgid "Subtract"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:772
+#: src/pages/stock/QuickCount.tsx:767
 msgid "Quick Count needs view access to parts, stock locations, and stock items."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:807
+#: src/pages/stock/QuickCount.tsx:802
 msgid "Find"
 msgstr ""
 

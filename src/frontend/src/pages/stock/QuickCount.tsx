@@ -31,6 +31,7 @@ import {
 } from '../../components/quickcount/QuickCountScannerContext';
 import { QuickCountSharedScanner } from '../../components/quickcount/QuickCountSharedScanner';
 import { QuickCountSnapDebugPanel } from '../../components/quickcount/QuickCountSnapDebugPanel';
+import { quickCountPartPrimaryLabel } from '../../components/quickcount/quickCountPartDisplay';
 import { showApiErrorMessage } from '../../functions/notifications';
 import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
@@ -638,15 +639,9 @@ function QuickCountWorkbench({
                 />
                 <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
                   <Text size='sm' fw={600} lineClamp={2}>
-                    {part.IPN?.trim() ||
-                      part.name?.trim() ||
+                    {quickCountPartPrimaryLabel(part.IPN, part.name) ||
                       t`Part #${part.pk}`}
                   </Text>
-                  {part.IPN?.trim() && part.name?.trim() ? (
-                    <Text size='sm' lineClamp={2}>
-                      {part.name}
-                    </Text>
-                  ) : null}
                   {part.description?.trim() ? (
                     <Text size='sm' c='dimmed' lineClamp={3}>
                       {part.description}

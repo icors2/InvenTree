@@ -12,6 +12,7 @@ export type QuickCountFindResultRow = {
   part_pk: number;
   part_ipn: string;
   part_name: string;
+  part_description: string;
   part_pending: boolean;
   order_ref: string | null;
   quantity: number;

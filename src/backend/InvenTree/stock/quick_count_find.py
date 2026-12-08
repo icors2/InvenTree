@@ -19,6 +19,9 @@ case-insensitively (contains). Result rows sort by match quality (exact IPN,
 IPN prefix, IPN contains, name contains) before the usual recency/location
 ordering. ``resolved.part`` is set only when exactly one part has an exact IPN
 match; otherwise it is null while ``results`` may still list multiple parts.
+
+Each result row includes ``part_description`` (trimmed ``Part.description``, or
+``""`` when unset).
 """
 
 from __future__ import annotations
@@ -61,6 +64,7 @@ class FindResultRow:
     part_pk: int
     part_ipn: str
     part_name: str
+    part_description: str
     part_pending: bool
     order_ref: str | None
     quantity: float
@@ -82,6 +86,12 @@ def _part_pending(part: Part, pending_category_pk: int | None) -> bool:
         part.get_metadata(METADATA_FLAG)
         or (pending_category_pk and part.category_id == pending_category_pk)
     )
+
+
+def _part_description(part: Part) -> str:
+    if not part.description:
+        return ''
+    return str(part.description).strip()
 
 
 def _part_dict(part: Part, pending: bool) -> dict[str, Any]:
@@ -194,6 +204,7 @@ def _aggregate_rows(
                 part_pk=part_pk,
                 part_ipn=part.IPN or '',
                 part_name=part.name,
+                part_description=_part_description(part),
                 part_pending=_part_pending(part, pending_category_pk),
                 order_ref=order_ref,
                 quantity=_quantity_for_response(bucket['quantity']),
@@ -226,6 +237,7 @@ def _rows_to_payload(rows: list[FindResultRow]) -> tuple[list[dict], bool]:
             'part_pk': row.part_pk,
             'part_ipn': row.part_ipn,
             'part_name': row.part_name,
+            'part_description': row.part_description,
             'part_pending': row.part_pending,
             'order_ref': row.order_ref,
             'quantity': row.quantity,
