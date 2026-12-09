@@ -385,6 +385,37 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         low_payload = read_placard_still(low_buf.getvalue(), self.user)
         self.assertFalse(low_payload.get('part'))
 
+    def test_read_placard_still_decodes_large_android_square_upload(self):
+        """3060px square upload is downscaled server-side and still decodes."""
+        try:
+            import zxingcpp  # noqa: F401
+            from PIL import Image
+        except ImportError:
+            self.skipTest('zxing-cpp or Pillow not installed')
+
+        from io import BytesIO
+
+        import barcode
+        from barcode.writer import ImageWriter
+
+        W, H = 3060, 3060
+        photo = Image.new('RGB', (W, H), (250, 250, 245))
+        buf = BytesIO()
+        barcode.get_barcode_class('code128')('SNAP-IPN-77', writer=ImageWriter()).write(
+            buf
+        )
+        buf.seek(0)
+        bc = Image.open(buf).convert('RGB')
+        target_w = int(W * 0.42)
+        bc = bc.resize(
+            (target_w, int(bc.height * target_w / bc.width)), Image.Resampling.LANCZOS
+        )
+        photo.paste(bc, (W // 2 - bc.width // 2, H // 2 - bc.height // 2))
+        hi_buf = BytesIO()
+        photo.save(hi_buf, format='JPEG', quality=92)
+        payload = read_placard_still(hi_buf.getvalue(), self.user)
+        self.assertEqual(payload['part']['pk'], self.part.pk)
+
     def test_read_placard_still_decodes_after_downscale(self):
         """Server still decodes a large synthetic barcode when shrunk to 1920 edge."""
         try:

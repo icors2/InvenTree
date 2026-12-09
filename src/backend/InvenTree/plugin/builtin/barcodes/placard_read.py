@@ -30,6 +30,9 @@ from users.permissions import check_user_permission
 logger = structlog.get_logger('inventree')
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
+# Largest placard still edge before decode/OCR (Android uploads are often ~3060px).
+PLACARD_MAX_EDGE_PX = 1920
+PLACARD_JPEG_QUALITY = 92
 
 
 def _bbox_from_position(position) -> dict[str, int]:
@@ -114,6 +117,33 @@ def _load_image(image_bytes: bytes):
     return Image.open(io.BytesIO(image_bytes)).convert('RGB')
 
 
+def _shrink_to_max_edge(image, max_edge: int = PLACARD_MAX_EDGE_PX):
+    """Scale down so the longest side is at most ``max_edge``; keep aspect ratio."""
+    from PIL import Image
+
+    w, h = image.size
+    longest = max(w, h)
+    if longest <= max_edge:
+        return image
+    scale = max_edge / longest
+    nw = max(1, int(w * scale))
+    nh = max(1, int(h * scale))
+    return image.resize((nw, nh), Image.Resampling.LANCZOS)
+
+
+def shrink_placard_upload_bytes(image_bytes: bytes) -> bytes:
+    """Downscale oversized placard JPEG/PNG bytes before OCR-only endpoints."""
+    if not image_bytes:
+        return image_bytes
+    image = _load_image(image_bytes)
+    shrunk = _shrink_to_max_edge(image)
+    if shrunk.size == image.size:
+        return image_bytes
+    buf = io.BytesIO()
+    shrunk.save(buf, format='JPEG', quality=PLACARD_JPEG_QUALITY)
+    return buf.getvalue()
+
+
 def _apply_normalized_crop(image, crop: dict[str, float] | None):
     if not crop:
         return image
@@ -167,12 +197,13 @@ def read_placard_still(
 
     image = _load_image(image_bytes)
     image = _apply_normalized_crop(image, crop)
+    image = _shrink_to_max_edge(image)
 
     if crop_retry:
         image = _upscale_for_retry(image)
 
     buf = io.BytesIO()
-    image.save(buf, format='JPEG', quality=92)
+    image.save(buf, format='JPEG', quality=PLACARD_JPEG_QUALITY)
     working_bytes = buf.getvalue()
 
     barcode_entries = _decode_with_zxing(image)

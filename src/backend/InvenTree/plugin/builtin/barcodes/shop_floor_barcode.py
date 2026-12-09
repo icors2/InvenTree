@@ -166,8 +166,12 @@ class ShopFloorBarcodePlacardOcrView(View):
         content_type = getattr(upload, 'content_type', None)
         plugin = registry.get_plugin('shopfloorbarcode')
 
+        from plugin.builtin.barcodes.placard_read import shrink_placard_upload_bytes
+
+        ocr_bytes = shrink_placard_upload_bytes(data)
+
         started = time.perf_counter()
-        qty, raw_text = ocr_placard_image_bytes(data)
+        qty, raw_text = ocr_placard_image_bytes(ocr_bytes)
         timing_ms = (time.perf_counter() - started) * 1000
 
         payload: dict = {}
