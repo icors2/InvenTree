@@ -272,7 +272,7 @@ def _tesseract_string(
 ) -> str:
     """Run Tesseract once; subprocess is killed when ``timeout_sec`` elapses."""
     try:
-        import pytesseract
+        from plugin.builtin.barcodes.placard_tesseract import image_to_string
     except ImportError:
         return ''
 
@@ -285,8 +285,8 @@ def _tesseract_string(
     kwargs: dict[str, Any] = {'timeout': budget}
     try:
         if config:
-            return pytesseract.image_to_string(proc, config=config, **kwargs) or ''
-        return pytesseract.image_to_string(proc, **kwargs) or ''
+            return image_to_string(proc, config=config, **kwargs) or ''
+        return image_to_string(proc, **kwargs) or ''
     except Exception as exc:
         name = type(exc).__name__
         if name in ('TimeoutError', 'RuntimeError') and 'timeout' in str(exc).lower():

@@ -142,11 +142,11 @@ def _ocr_qty_bytes(image_bytes: bytes) -> tuple[int | None, str]:
     if qty is not None:
         return qty, raw
     try:
-        import pytesseract
+        from plugin.builtin.barcodes.placard_tesseract import image_to_string
 
         image = _load_image(image_bytes)
         proc = preprocess_placard_image(_upscale_for_retry(image))
-        raw = pytesseract.image_to_string(proc) or ''
+        raw = image_to_string(proc) or ''
         return extract_qty_from_ocr_text(raw), raw
     except Exception:
         return None, raw or ''
