@@ -143,7 +143,7 @@ class PlacardHeaderOcrSchedulingTests(SimpleTestCase):
         first_rot = next(p for p in plan if p.rotation is not None)
         self.assertEqual(first_rot.rotation, 270)
 
-    @patch('pytesseract.image_to_string', return_value='')
+    @patch('plugin.builtin.barcodes.placard_tesseract.image_to_string', return_value='')
     @patch('plugin.builtin.barcodes.placard_order_header._prepare_ocr_image')
     def test_tesseract_passes_remaining_budget_as_timeout(
         self, _mock_prep, mock_image_to_string

@@ -103,8 +103,9 @@ def ocr_placard_image_bytes(image_bytes: bytes) -> tuple[int | None, str]:
         return None, ''
 
     try:
-        import pytesseract
         from PIL import Image
+
+        from plugin.builtin.barcodes.placard_tesseract import image_to_string
     except ImportError:
         logger.debug('placard_ocr: pytesseract/Pillow not installed')
         return None, ''
@@ -112,7 +113,7 @@ def ocr_placard_image_bytes(image_bytes: bytes) -> tuple[int | None, str]:
     try:
         image = Image.open(io.BytesIO(image_bytes))
         processed = preprocess_placard_image(image)
-        raw_text = pytesseract.image_to_string(processed) or ''
+        raw_text = image_to_string(processed) or ''
         qty = extract_qty_from_ocr_text(raw_text)
         return qty, raw_text
     except Exception as exc:
