@@ -33,6 +33,11 @@ import {
 import { QuickCountSharedScanner } from '../../components/quickcount/QuickCountSharedScanner';
 import { QuickCountSnapDebugPanel } from '../../components/quickcount/QuickCountSnapDebugPanel';
 import { quickCountPartPrimaryLabel } from '../../components/quickcount/quickCountPartDisplay';
+import {
+  allPlacardFieldsMissing,
+  type PlacardEntryField,
+  missingPlacardFields
+} from '../../components/quickcount/quickCountPlacardEntry';
 import { showApiErrorMessage } from '../../functions/notifications';
 import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
@@ -94,6 +99,13 @@ function QuickCountWorkbench({
   const [userEditedQty, setUserEditedQty] = useState(false);
   const [onlyFillEmptyPlacardFields, setOnlyFillEmptyPlacardFields] =
     useState(false);
+  const [placardEntryOpen, setPlacardEntryOpen] = useState(false);
+  const [missingPlacardFieldHints, setMissingPlacardFieldHints] = useState<
+    Set<PlacardEntryField>
+  >(() => new Set());
+  const [partFieldScanError, setPartFieldScanError] = useState<
+    string | undefined
+  >();
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | undefined>();
   const [committing, setCommitting] = useState(false);
@@ -125,14 +137,43 @@ function QuickCountWorkbench({
     window.setTimeout(() => quantityInputRef.current?.focus(), 50);
   }, []);
 
+  const clearPlacardFieldHint = useCallback((field: PlacardEntryField) => {
+    setMissingPlacardFieldHints((current) => {
+      if (!current.has(field)) {
+        return current;
+      }
+      const next = new Set(current);
+      next.delete(field);
+      return next;
+    });
+  }, []);
+
+  const openPlacardEntryForMissing = useCallback(
+    (fields: PlacardEntryField[]) => {
+      if (fields.length === 0) {
+        return;
+      }
+      setPlacardEntryOpen(true);
+      setMissingPlacardFieldHints(new Set(fields));
+    },
+    []
+  );
+
+  const showPlacardMissingHint = useCallback(
+    (field: PlacardEntryField) =>
+      placardEntryOpen && missingPlacardFieldHints.has(field),
+    [missingPlacardFieldHints, placardEntryOpen]
+  );
+
   const applyQuantityFromOcr = useCallback(
     (qty: number) => {
+      clearPlacardFieldHint('qty');
       setQuantity(qty);
       setQuantityOcrHighlight(true);
       clearTargetScan();
       focusQuantity();
     },
-    [clearTargetScan, focusQuantity]
+    [clearPlacardFieldHint, clearTargetScan, focusQuantity]
   );
 
   const applyPartFromApi = useCallback(async (partPayload: unknown) => {
@@ -155,10 +196,13 @@ function QuickCountWorkbench({
     setPart(normalized);
     setUnknownPartIpn(null);
     setScanError(undefined);
-  }, []);
+    setPlacardEntryOpen(true);
+    clearPlacardFieldHint('part');
+  }, [clearPlacardFieldHint]);
 
   const applyLocationPk = useCallback(
     (pk: number, name?: string) => {
+      clearPlacardFieldHint('location');
       setLocationPk(pk);
       setLocationFieldKey((key) => key + 1);
       setLocationScanError(undefined);
@@ -167,7 +211,7 @@ function QuickCountWorkbench({
       }
       window.setTimeout(() => orderRefInputRef.current?.focus(), 50);
     },
-    [setLocationPk]
+    [clearPlacardFieldHint, setLocationPk]
   );
 
   useEffect(() => {
@@ -217,10 +261,11 @@ function QuickCountWorkbench({
       const normalized =
         extractOrderRefFromScan(value) ??
         preferLongerOrderRef(undefined, value);
+      clearPlacardFieldHint('order');
       setOrderRef((current) => preferLongerOrderRef(current, normalized));
       focusQuantity();
     },
-    [focusQuantity]
+    [clearPlacardFieldHint, focusQuantity]
   );
 
   const { routeBarcodes } = useQuickCountScanRouter({
@@ -323,6 +368,45 @@ function QuickCountWorkbench({
         applyQuantityFromOcr(result.qty);
       }
 
+      if (target === 'placard') {
+        const partAfter =
+          (fillPart && result.part && (!onlyFillEmpty || !part)) ||
+          (fillPart &&
+            result.unmatched_part_ipn &&
+            (!onlyFillEmpty || !part)) ||
+          Boolean(part || unknownPartIpn);
+        const locationAfter =
+          (fillLocation &&
+            resolvedLocation &&
+            (!onlyFillEmpty || !locationPk)) ||
+          Boolean(locationPk);
+        const orderAfterRead =
+          fillOrder &&
+          Boolean(
+            (result.order_ref &&
+              (!onlyFillEmpty || (!orderRef.trim() && !userEditedOrder))) ||
+              (result.order_ref_text_hint &&
+                (!onlyFillEmpty || (!orderRef.trim() && !userEditedOrder)))
+          );
+        const orderAfter =
+          orderAfterRead || Boolean(orderRef.trim()) || userEditedOrder;
+        const qtyFromPlacard =
+          fillQty && result.qty !== undefined && result.qty > 0;
+        const qtyAfter =
+          (qtyFromPlacard &&
+            (!onlyFillEmpty || (!userEditedQty && quantity === 1))) ||
+          userEditedQty ||
+          (typeof quantity === 'number' && quantity > 0 && quantity !== 1);
+
+        const missing = missingPlacardFields({
+          hasPart: partAfter,
+          hasLocation: locationAfter,
+          hasOrder: orderAfter,
+          hasQty: qtyAfter
+        });
+        openPlacardEntryForMissing(missing);
+      }
+
       setOnlyFillEmptyPlacardFields(false);
     },
     [
@@ -335,7 +419,9 @@ function QuickCountWorkbench({
       part,
       quantity,
       userEditedOrder,
-      userEditedQty
+      userEditedQty,
+      openPlacardEntryForMissing,
+      unknownPartIpn
     ]
   );
 
@@ -350,6 +436,9 @@ function QuickCountWorkbench({
     setUserEditedOrder(false);
     setUserEditedQty(false);
     setOnlyFillEmptyPlacardFields(false);
+    setPlacardEntryOpen(false);
+    setMissingPlacardFieldHints(new Set());
+    setPartFieldScanError(undefined);
     setScanError(undefined);
     setSystemQtyHint(null);
     setPlacardClearKey((key) => key + 1);
@@ -535,12 +624,49 @@ function QuickCountWorkbench({
   const canCreateStock =
     user.hasAddRole(UserRoles.stock) || user.hasChangeRole(UserRoles.stock);
 
+  const partFieldDisplay = part?.IPN ?? unknownPartIpn ?? '';
+  const showCountWorkbench =
+    placardEntryOpen || Boolean(part || unknownPartIpn);
+
+  const handlePartFieldTyping = useCallback(() => {
+    clearPlacardFieldHint('part');
+    setPartFieldScanError(undefined);
+    setPart(null);
+    setUnknownPartIpn(null);
+    setPlacardEntryOpen(true);
+  }, [clearPlacardFieldHint]);
+
+  const handlePartFieldResolved = useCallback(
+    (partPayload: unknown) => {
+      clearPlacardFieldHint('part');
+      setPlacardEntryOpen(true);
+      void applyPartFromApi(partPayload);
+    },
+    [applyPartFromApi, clearPlacardFieldHint]
+  );
+
+  const handleUnknownPartFromField = useCallback(
+    (ipn: string) => {
+      clearPlacardFieldHint('part');
+      setPlacardEntryOpen(true);
+      setPart(null);
+      setUnknownPartIpn(ipn);
+      setScanError(t`No part with IPN ${ipn}`);
+    },
+    [clearPlacardFieldHint]
+  );
+
+  const handlePlacardCaptureFailed = useCallback(() => {
+    openPlacardEntryForMissing(allPlacardFieldsMissing());
+  }, [openPlacardEntryForMissing]);
+
   return (
     <Stack gap='md' maw={640}>
       <Text c='dimmed' size='sm'>
         <Trans>
-          Snap a photo of each placard with the camera above, or use field scan
-          buttons and the wedge scanner. Location is remembered between parts.
+          Snap a photo of each placard with the camera above, type a part IPN
+          under Snap placard when there is no label, or use field scan buttons
+          and the wedge scanner. Location is remembered between parts.
         </Trans>
       </Text>
 
@@ -599,9 +725,21 @@ function QuickCountWorkbench({
         hasQty={hasQty}
         onlyFillEmptyPlacardFields={onlyFillEmptyPlacardFields}
         onPlacardRetakeRequested={() => setOnlyFillEmptyPlacardFields(true)}
+        onPlacardCaptureFailed={handlePlacardCaptureFailed}
+        partFieldValue={partFieldDisplay}
+        showPartMissingFromPlacard={showPlacardMissingHint('part')}
+        onPartFieldTyping={handlePartFieldTyping}
+        onPartFieldResolved={handlePartFieldResolved}
+        onUnknownPartIpn={handleUnknownPartFromField}
+        onPartFieldScanError={setPartFieldScanError}
         onPlacardResult={applyReadPlacardResult}
         onWedgeScan={handleWedgeScan}
       />
+      {partFieldScanError && (
+        <Alert color='red' title={t`Part`} p='xs'>
+          {partFieldScanError}
+        </Alert>
+      )}
 
       <Card withBorder p='md'>
         <Stack gap='md'>
@@ -610,6 +748,8 @@ function QuickCountWorkbench({
             locationFieldKey={locationFieldKey}
             onLocationResolved={(pk) => applyLocationPk(pk)}
             onLocationScanError={setLocationScanError}
+            showMissingFromPlacard={showPlacardMissingHint('location')}
+            onLocationTyping={() => clearPlacardFieldHint('location')}
           />
           {locationScanError && (
             <Alert color='red' title={t`Location`}>
@@ -619,7 +759,7 @@ function QuickCountWorkbench({
         </Stack>
       </Card>
 
-      {(part || unknownPartIpn) && canCommit && !hasOrder && (
+      {showCountWorkbench && canCommit && !hasOrder && (
         <Alert color='orange' variant='light' title={t`MO/SO optional`}>
           <Trans>
             No manufacturing or sales order is set. Subtract may not find stock
@@ -628,7 +768,7 @@ function QuickCountWorkbench({
         </Alert>
       )}
 
-      {(part || unknownPartIpn) && (
+      {showCountWorkbench && (
         <Card withBorder p='md'>
           <Stack gap='md'>
             {part ? (
@@ -671,7 +811,9 @@ function QuickCountWorkbench({
               orderRef={orderRef}
               orderRefSource={orderRefSource}
               orderRefTextHint={orderRefTextHint}
+              showMissingFromPlacard={showPlacardMissingHint('order')}
               onOrderRefChange={(value) => {
+                clearPlacardFieldHint('order');
                 setUserEditedOrder(true);
                 setOrderRefSource(null);
                 setOrderRefTextHint(null);
@@ -698,7 +840,9 @@ function QuickCountWorkbench({
               quantity={quantity}
               quantityInputRef={quantityInputRef}
               quantityOcrHighlight={quantityOcrHighlight}
+              showMissingFromPlacard={showPlacardMissingHint('qty')}
               onQuantityChange={(value) => {
+                clearPlacardFieldHint('qty');
                 setQuantityOcrHighlight(false);
                 setUserEditedQty(true);
                 setQuantity(value);

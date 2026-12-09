@@ -5,6 +5,7 @@ import { type RefObject, useCallback, useState } from 'react';
 import { extractOrderRefFromScan } from '@lib/functions/shopFloorBarcode';
 import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
 import { handleBarcodeWedgeKeyDown } from '../barcodes/barcodeWedgeKeyDown';
+import { QuickCountFieldMissingHint } from './QuickCountFieldMissingHint';
 import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
 
 export function QuickCountOrderRefField({
@@ -13,7 +14,8 @@ export function QuickCountOrderRefField({
   onOrderResolved,
   orderInputRef,
   orderRefSource,
-  orderRefTextHint
+  orderRefTextHint,
+  showMissingFromPlacard
 }: Readonly<{
   orderRef: string;
   onOrderRefChange: (value: string) => void;
@@ -21,6 +23,7 @@ export function QuickCountOrderRefField({
   orderInputRef: RefObject<HTMLInputElement | null>;
   orderRefSource?: 'barcode' | 'text' | null;
   orderRefTextHint?: string | null;
+  showMissingFromPlacard?: boolean;
 }>) {
   const [orderScanning, setOrderScanning] = useState(false);
   const [orderScanError, setOrderScanError] = useState<string | undefined>();
@@ -61,6 +64,11 @@ export function QuickCountOrderRefField({
   return (
     <Stack gap='xs'>
       <Text size='sm' fw={500}>{t`MO/SO Number`}</Text>
+      {showMissingFromPlacard ? (
+        <QuickCountFieldMissingHint>
+          {t`MO/SO not read from placard — type or scan`}
+        </QuickCountFieldMissingHint>
+      ) : null}
       <Group align='flex-end' wrap='nowrap' gap='xs'>
         <TextInput
           ref={orderInputRef}

@@ -2,21 +2,29 @@ import { t } from '@lingui/core/macro';
 import { Group, NumberInput, Stack } from '@mantine/core';
 import type { RefObject } from 'react';
 
+import { QuickCountFieldMissingHint } from './QuickCountFieldMissingHint';
 import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
 
 export function QuickCountQuantityField({
   quantity,
   quantityInputRef,
   quantityOcrHighlight,
-  onQuantityChange
+  onQuantityChange,
+  showMissingFromPlacard
 }: Readonly<{
   quantity: number | '';
   quantityInputRef: RefObject<HTMLInputElement | null>;
   quantityOcrHighlight: boolean;
   onQuantityChange: (value: number | '') => void;
+  showMissingFromPlacard?: boolean;
 }>) {
   return (
     <Stack gap='xs'>
+      {showMissingFromPlacard ? (
+        <QuickCountFieldMissingHint>
+          {t`Quantity not read from placard — enter count`}
+        </QuickCountFieldMissingHint>
+      ) : null}
       <Group align='flex-end' wrap='nowrap' gap='xs'>
         <NumberInput
           ref={quantityInputRef}
