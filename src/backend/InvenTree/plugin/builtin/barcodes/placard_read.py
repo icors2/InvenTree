@@ -135,7 +135,11 @@ def shrink_placard_upload_bytes(image_bytes: bytes) -> bytes:
     """Downscale oversized placard JPEG/PNG bytes before OCR-only endpoints."""
     if not image_bytes:
         return image_bytes
-    image = _load_image(image_bytes)
+    try:
+        image = _load_image(image_bytes)
+    except Exception:
+        # Unreadable uploads are handled quietly by ``ocr_placard_image_bytes``.
+        return image_bytes
     shrunk = _shrink_to_max_edge(image)
     if shrunk.size == image.size:
         return image_bytes
