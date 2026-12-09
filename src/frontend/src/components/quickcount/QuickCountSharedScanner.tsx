@@ -320,7 +320,9 @@ export function QuickCountSharedScanner({
 
           if (!blob) {
             logSnapDebug('in_page_capture_exhausted');
-            onPlacardCaptureFailed?.();
+            if (target === 'placard') {
+              onPlacardCaptureFailed?.();
+            }
             showNotification({
               color: 'orange',
               title: t`In-page camera snap failed`,
@@ -380,6 +382,22 @@ export function QuickCountSharedScanner({
 
   const banner =
     scanTarget !== 'placard' ? TARGET_BANNER[scanTarget] : undefined;
+
+  const placardPartField =
+    scanTarget === 'placard' &&
+    onPartFieldResolved &&
+    onUnknownPartIpn &&
+    onPartFieldTyping &&
+    onPartFieldScanError ? (
+      <QuickCountPartField
+        displayValue={partFieldValue ?? ''}
+        showMissingFromPlacard={Boolean(showPartMissingFromPlacard)}
+        onTyping={onPartFieldTyping}
+        onPartResolved={onPartFieldResolved}
+        onUnknownPartIpn={onUnknownPartIpn}
+        onScanError={onPartFieldScanError}
+      />
+    ) : null;
 
   const retryCrop = async (crop: {
     left: number;
@@ -470,20 +488,7 @@ export function QuickCountSharedScanner({
                   <Trans>Use iPad camera app</Trans>
                 </Button>
               )}
-              {scanTarget === 'placard' &&
-              onPartFieldResolved &&
-              onUnknownPartIpn &&
-              onPartFieldTyping &&
-              onPartFieldScanError ? (
-                <QuickCountPartField
-                  displayValue={partFieldValue ?? ''}
-                  showMissingFromPlacard={Boolean(showPartMissingFromPlacard)}
-                  onTyping={onPartFieldTyping}
-                  onPartResolved={onPartFieldResolved}
-                  onUnknownPartIpn={onUnknownPartIpn}
-                  onScanError={onPartFieldScanError}
-                />
-              ) : null}
+              {placardPartField}
               <Text size='xs' c='dimmed' ta='center'>
                 <Trans>
                   Snap uses the live preview above. The iPad camera app is
@@ -518,6 +523,8 @@ export function QuickCountSharedScanner({
               onBarcodeTap={(hit) => void tapBarcode(hit)}
             />
           )}
+
+          {snap && placardPartField}
 
           <input
             ref={fileRef}

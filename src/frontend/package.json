@@ -41,7 +41,7 @@
         "compile": "lingui compile --typescript",
         "check-quickcount-i18n": "node scripts/check-lingui-quickcount.mjs",
         "test:quickcount-payload": "node scripts/quickCountApiPayload.test.mjs",
-        "test:quickcount-placard-entry": "node scripts/quickCountPlacardEntry.test.mjs",
+        "test:quickcount-placard-entry": "node --experimental-strip-types scripts/quickCountPlacardEntry.test.mjs",
         "test:quickcount-videoframe": "node scripts/quickCountVideoFrame.test.mjs",
         "test:quickcount-snap-repro": "node scripts/quickCountSnapRepro.mjs",
         "test:quickcount-camera-stream": "node scripts/quickCountCameraStream.test.mjs",

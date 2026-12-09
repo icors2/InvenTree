@@ -1,15 +1,10 @@
 #!/usr/bin/env node
-/** Mirrors quickCountPlacardEntry.ts */
+/** Tests quickCountPlacardEntry.ts via Node type-stripping import. */
 import assert from 'node:assert/strict';
-
-function missingPlacardFields(presence) {
-  const missing = [];
-  if (!presence.hasPart) missing.push('part');
-  if (!presence.hasLocation) missing.push('location');
-  if (!presence.hasOrder) missing.push('order');
-  if (!presence.hasQty) missing.push('qty');
-  return missing;
-}
+import {
+  allPlacardFieldsMissing,
+  missingPlacardFields
+} from '../src/components/quickcount/quickCountPlacardEntry.ts';
 
 assert.deepEqual(
   missingPlacardFields({
@@ -21,14 +16,11 @@ assert.deepEqual(
   ['order']
 );
 
-assert.deepEqual(
-  missingPlacardFields({
-    hasPart: false,
-    hasLocation: false,
-    hasOrder: false,
-    hasQty: false
-  }),
-  ['part', 'location', 'order', 'qty']
-);
+assert.deepEqual(allPlacardFieldsMissing(), [
+  'part',
+  'location',
+  'order',
+  'qty'
+]);
 
 console.log('quickCountPlacardEntry.test.mjs: OK');
