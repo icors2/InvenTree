@@ -23,6 +23,7 @@ import {
   type QuickCountCameraHandle,
   QuickCountCameraPreview
 } from './QuickCountCameraPreview';
+import { QuickCountPartField } from './QuickCountPartField';
 import { QuickCountPlacardSnapReview } from './QuickCountPlacardSnapReview';
 import {
   type QuickCountScanTarget,
@@ -85,7 +86,14 @@ export function QuickCountSharedScanner({
   onPlacardResult,
   onWedgeScan,
   onlyFillEmptyPlacardFields = false,
-  onPlacardRetakeRequested
+  onPlacardRetakeRequested,
+  onPlacardCaptureFailed,
+  partFieldValue,
+  showPartMissingFromPlacard,
+  onPartFieldTyping,
+  onPartFieldResolved,
+  onUnknownPartIpn,
+  onPartFieldScanError
 }: Readonly<{
   processing: boolean;
   scanError?: string;
@@ -102,6 +110,13 @@ export function QuickCountSharedScanner({
   onWedgeScan: (barcode: string) => void;
   onlyFillEmptyPlacardFields?: boolean;
   onPlacardRetakeRequested?: () => void;
+  onPlacardCaptureFailed?: () => void;
+  partFieldValue?: string;
+  showPartMissingFromPlacard?: boolean;
+  onPartFieldTyping?: () => void;
+  onPartFieldResolved?: (part: unknown) => void;
+  onUnknownPartIpn?: (ipn: string) => void;
+  onPartFieldScanError?: (message: string | undefined) => void;
 }>) {
   const { scanTarget, scannerSectionRef, setCameraAvailable, clearTargetScan } =
     useQuickCountScanner();
@@ -305,6 +320,9 @@ export function QuickCountSharedScanner({
 
           if (!blob) {
             logSnapDebug('in_page_capture_exhausted');
+            if (target === 'placard') {
+              onPlacardCaptureFailed?.();
+            }
             showNotification({
               color: 'orange',
               title: t`In-page camera snap failed`,
@@ -332,7 +350,13 @@ export function QuickCountSharedScanner({
     } finally {
       setSnapping(false);
     }
-  }, [ingestStill, scanTarget, setCameraAvailable, showNativeCameraOption]);
+  }, [
+    ingestStill,
+    onPlacardCaptureFailed,
+    scanTarget,
+    setCameraAvailable,
+    showNativeCameraOption
+  ]);
 
   const performNativeCameraSnap = useCallback(async () => {
     const target = scanTarget;
@@ -358,6 +382,22 @@ export function QuickCountSharedScanner({
 
   const banner =
     scanTarget !== 'placard' ? TARGET_BANNER[scanTarget] : undefined;
+
+  const placardPartField =
+    scanTarget === 'placard' &&
+    onPartFieldResolved &&
+    onUnknownPartIpn &&
+    onPartFieldTyping &&
+    onPartFieldScanError ? (
+      <QuickCountPartField
+        displayValue={partFieldValue ?? ''}
+        showMissingFromPlacard={Boolean(showPartMissingFromPlacard)}
+        onTyping={onPartFieldTyping}
+        onPartResolved={onPartFieldResolved}
+        onUnknownPartIpn={onUnknownPartIpn}
+        onScanError={onPartFieldScanError}
+      />
+    ) : null;
 
   const retryCrop = async (crop: {
     left: number;
@@ -448,6 +488,7 @@ export function QuickCountSharedScanner({
                   <Trans>Use iPad camera app</Trans>
                 </Button>
               )}
+              {placardPartField}
               <Text size='xs' c='dimmed' ta='center'>
                 <Trans>
                   Snap uses the live preview above. The iPad camera app is
@@ -482,6 +523,8 @@ export function QuickCountSharedScanner({
               onBarcodeTap={(hit) => void tapBarcode(hit)}
             />
           )}
+
+          {snap && placardPartField}
 
           <input
             ref={fileRef}

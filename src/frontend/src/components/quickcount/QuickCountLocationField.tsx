@@ -7,6 +7,7 @@ import { ApiEndpoints, apiUrl } from '@lib/index';
 import type { ApiFormFieldType } from '@lib/types/Forms';
 import { postQuickCountBarcode } from '../../hooks/UseQuickCountBarcode';
 import { StandaloneField } from '../forms/StandaloneField';
+import { QuickCountFieldMissingHint } from './QuickCountFieldMissingHint';
 import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
 import type { QuickCountScanTarget } from './QuickCountScannerContext';
 
@@ -16,7 +17,9 @@ export function QuickCountLocationField({
   scanTarget = 'location',
   scanButtonLabel,
   onLocationResolved,
-  onLocationScanError
+  onLocationScanError,
+  showMissingFromPlacard,
+  onLocationTyping
 }: Readonly<{
   locationPk: number | null;
   locationFieldKey: number;
@@ -24,6 +27,8 @@ export function QuickCountLocationField({
   scanButtonLabel?: string;
   onLocationResolved: (pk: number) => void;
   onLocationScanError: (message: string | undefined) => void;
+  showMissingFromPlacard?: boolean;
+  onLocationTyping?: () => void;
 }>) {
   const [locScanning, setLocScanning] = useState(false);
   const locationContainerRef = useRef<HTMLDivElement>(null);
@@ -73,6 +78,7 @@ export function QuickCountLocationField({
         structural: false
       },
       onValueChange: (value: number | null) => {
+        onLocationTyping?.();
         if (value) {
           onLocationResolved(value);
           onLocationScanError(undefined);
@@ -96,6 +102,11 @@ export function QuickCountLocationField({
   return (
     <Stack gap='xs'>
       <Text size='sm' fw={500}>{t`Stock location`}</Text>
+      {showMissingFromPlacard ? (
+        <QuickCountFieldMissingHint>
+          {t`Location not read from placard — type or scan`}
+        </QuickCountFieldMissingHint>
+      ) : null}
       <Group align='flex-end' wrap='nowrap' gap='xs'>
         <Box ref={locationContainerRef} style={{ flex: 1 }}>
           <StandaloneField
