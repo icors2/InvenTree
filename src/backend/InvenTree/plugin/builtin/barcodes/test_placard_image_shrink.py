@@ -75,6 +75,11 @@ class PlacardShrinkHelperTests(SimpleTestCase):
         original = buf.getvalue()
         self.assertIs(shrink_placard_upload_bytes(original), original)
 
+    def test_shrink_bytes_returns_garbage_unchanged(self):
+        """Non-image bytes pass through so downstream OCR can fail quietly."""
+        garbage = b'fake-image-bytes'
+        self.assertIs(shrink_placard_upload_bytes(garbage), garbage)
+
     def test_crop_then_shrink_matches_fullres_fractions(self):
         """Crop uses upload fractions first; shrink scales the cropped result."""
         try:
