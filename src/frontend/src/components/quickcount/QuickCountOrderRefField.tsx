@@ -21,7 +21,7 @@ export function QuickCountOrderRefField({
   onOrderRefChange: (value: string) => void;
   onOrderResolved: (value: string) => void;
   orderInputRef: RefObject<HTMLInputElement | null>;
-  orderRefSource?: 'barcode' | 'text' | null;
+  orderRefSource?: 'barcode' | 'text' | 'qr' | null;
   orderRefTextHint?: string | null;
   showMissingFromPlacard?: boolean;
 }>) {
