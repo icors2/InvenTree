@@ -13,6 +13,17 @@ from plugin.builtin.barcodes.shop_floor_barcode_helpers import match_part_by_ipn
 from users.permissions import check_user_permission
 
 
+def placard_matched_part_payload(part: Part, user) -> dict[str, Any]:
+    """read-placard part match with display fields for shop-floor clients."""
+    payload = part.format_matched_response(user=user)
+    payload['IPN'] = part.IPN or ''
+    payload['name'] = part.name
+    payload['full_name'] = part.full_name
+    if part.description:
+        payload['description'] = part.description
+    return payload
+
+
 def apply_parsed_placard_qr_to_payload(
     payload: dict[str, Any],
     parsed: ParsedPlacardQr,
@@ -31,7 +42,7 @@ def apply_parsed_placard_qr_to_payload(
     if expect in (None, 'part', 'placard'):
         part = match_part_by_ipn(parsed.pn)
         if part and check_user_permission(user, Part, 'view'):
-            payload['part'] = part.format_matched_response(user=user)
+            payload['part'] = placard_matched_part_payload(part, user)
         elif not part:
             payload['unmatched_part_ipn'] = parsed.pn
 

@@ -12,6 +12,7 @@ from part.models import Part
 from plugin import registry
 from plugin.builtin.barcodes.placard_ocr import extract_qty_from_ocr_text
 from plugin.builtin.barcodes.placard_qr import parse_structured_placard_qr
+from plugin.builtin.barcodes.placard_fields import placard_matched_part_payload
 from plugin.builtin.barcodes.placard_read import read_placard_still
 from plugin.builtin.barcodes.shop_floor_barcode import (
     DEFAULT_ORDER_REF_REGEX,
@@ -386,6 +387,20 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         )
         cls.location = StockLocation.objects.create(name='SNAP-LOC-A1')
 
+    def _assert_placard_part_display_fields(self, part_block, part):
+        """read-placard must expose IPN and name for mobile display."""
+        self.assertEqual(part_block['pk'], part.pk)
+        self.assertEqual(part_block['IPN'], part.IPN)
+        self.assertEqual(part_block['name'], part.name)
+        self.assertEqual(part_block['full_name'], part.full_name)
+
+    def test_placard_matched_part_payload_includes_display_fields(self):
+        """Helper adds IPN/name alongside format_matched_response keys."""
+        data = placard_matched_part_payload(self.part, self.user)
+        self._assert_placard_part_display_fields(data, self.part)
+        self.assertIn('api_url', data)
+        self.assertEqual(data['description'], self.part.description)
+
     def test_read_placard_still_decodes_part_ipn(self):
         """zxing-cpp reads a synthetic Code128 IPN and routes to Part."""
         try:
@@ -399,7 +414,7 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         self.assertIn('barcodes', payload)
         texts = {entry['text'] for entry in payload['barcodes']}
         self.assertIn('SNAP-IPN-77', texts)
-        self.assertEqual(payload['part']['pk'], self.part.pk)
+        self._assert_placard_part_display_fields(payload['part'], self.part)
 
     def test_read_placard_still_order_ref(self):
         """Synthetic order barcode matches configured regex (longest wins)."""
@@ -453,7 +468,7 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         full = BytesIO()
         photo.save(full, format='JPEG', quality=90)
         full_payload = read_placard_still(full.getvalue(), self.user)
-        self.assertEqual(full_payload['part']['pk'], self.part.pk)
+        self._assert_placard_part_display_fields(full_payload['part'], self.part)
 
         preview_w, preview_h = 640, 853
         low = photo.resize((preview_w, preview_h), Image.Resampling.LANCZOS)
@@ -501,7 +516,7 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         hi_buf = BytesIO()
         hi.save(hi_buf, format='JPEG', quality=95)
         hi_payload = read_placard_still(hi_buf.getvalue(), self.user)
-        self.assertEqual(hi_payload['part']['pk'], self.part.pk)
+        self._assert_placard_part_display_fields(hi_payload['part'], self.part)
 
         low = photo.resize((640, 853), Image.Resampling.LANCZOS)
         low_buf = BytesIO()
@@ -538,7 +553,7 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         hi_buf = BytesIO()
         photo.save(hi_buf, format='JPEG', quality=92)
         payload = read_placard_still(hi_buf.getvalue(), self.user)
-        self.assertEqual(payload['part']['pk'], self.part.pk)
+        self._assert_placard_part_display_fields(payload['part'], self.part)
 
     def test_read_placard_still_decodes_after_downscale(self):
         """Server still decodes a large synthetic barcode when shrunk to 1920 edge."""
@@ -563,7 +578,7 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         buf = BytesIO()
         image.save(buf, format='JPEG', quality=85)
         payload = read_placard_still(buf.getvalue(), self.user)
-        self.assertEqual(payload['part']['pk'], self.part.pk)
+        self._assert_placard_part_display_fields(payload['part'], self.part)
 
     def test_read_placard_structured_qr_skips_ocr(self):
         """Valid structured QR populates fields without running Tesseract OCR."""
@@ -585,7 +600,7 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
 
         ocr_mock.assert_not_called()
         self.assertTrue(payload.get('placard_qr'))
-        self.assertEqual(payload['part']['pk'], self.qr_part.pk)
+        self._assert_placard_part_display_fields(payload['part'], self.qr_part)
         self.assertEqual(payload.get('order_ref'), _EXAMPLE_ORDER_REF)
         self.assertEqual(payload.get('qty'), 250)
         self.assertEqual(payload['qr']['op'], 'OP20')
@@ -627,4 +642,4 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         response = ShopFloorBarcodeReadPlacardView.as_view()(request)
         self.assertEqual(response.status_code, 200)
         payload = json.loads(response.content)
-        self.assertEqual(payload['part']['pk'], self.part.pk)
+        self._assert_placard_part_display_fields(payload['part'], self.part)
