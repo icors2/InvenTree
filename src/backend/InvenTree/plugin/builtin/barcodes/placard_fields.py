@@ -1,0 +1,41 @@
+"""Apply parsed placard fields (barcode or QR) onto read-placard API payloads."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from part.models import Part
+from plugin.builtin.barcodes.placard_qr import (
+    ParsedPlacardQr,
+    structured_placard_qr_to_response_fields,
+)
+from plugin.builtin.barcodes.shop_floor_barcode_helpers import match_part_by_ipn
+from users.permissions import check_user_permission
+
+
+def apply_parsed_placard_qr_to_payload(
+    payload: dict[str, Any],
+    parsed: ParsedPlacardQr,
+    user,
+    *,
+    expect: str | None,
+    from_qr: bool = True,
+) -> None:
+    """Merge structured placard QR values into an existing payload."""
+    if from_qr:
+        payload['placard_qr'] = True
+        meta = structured_placard_qr_to_response_fields(parsed)
+        if meta:
+            payload['qr'] = meta
+
+    if expect in (None, 'part', 'placard'):
+        part = match_part_by_ipn(parsed.pn)
+        if part and check_user_permission(user, Part, 'view'):
+            payload['part'] = part.format_matched_response(user=user)
+
+    if parsed.mo and expect in (None, 'order', 'placard'):
+        payload['order_ref'] = parsed.mo
+        payload['order_ref_source'] = 'qr'
+
+    if parsed.qty is not None and expect in (None, 'qty', 'placard'):
+        payload['qty'] = parsed.qty

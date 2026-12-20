@@ -11,6 +11,7 @@ from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part
 from plugin import registry
 from plugin.builtin.barcodes.placard_ocr import extract_qty_from_ocr_text
+from plugin.builtin.barcodes.placard_qr import parse_structured_placard_qr
 from plugin.builtin.barcodes.placard_read import read_placard_still
 from plugin.builtin.barcodes.shop_floor_barcode import (
     DEFAULT_ORDER_REF_REGEX,
@@ -24,6 +25,71 @@ from stock.models import StockLocation
 
 PLUGIN_NAME = 'ShopFloorBarcodePlugin'
 PLUGIN_SLUG = 'shopfloorbarcode'
+
+_EXAMPLE_ORDER_REF = 'MO-000123-001'
+_EXAMPLE_ORDER_REF_REGEX = r'^MO-\d{6}-\d{3}$'
+_EXAMPLE_PLACARD_QR = (
+    f'V:1|PN:EXAMPLE-1001-A|MO:{_EXAMPLE_ORDER_REF}|QTY:250|OF:3|OP:OP20|DUE:2026-12-31'
+)
+
+
+class PlacardQrParseTests(InvenTreeAPITestCase):
+    """Structured placard QR parsing (no HTTP)."""
+
+    def test_parse_with_version_and_extras(self):
+        """All known fields round-trip; unknown fields are ignored."""
+        text = (
+            f'V:1|PN:EXAMPLE-1001-A|MO:{_EXAMPLE_ORDER_REF}|QTY:250|OF:3|OP:OP20|'
+            'DUE:2026-12-31|EXTRA:ignored'
+        )
+        parsed = parse_structured_placard_qr(text, _EXAMPLE_ORDER_REF_REGEX)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed.pn, 'EXAMPLE-1001-A')
+        self.assertEqual(parsed.mo, _EXAMPLE_ORDER_REF)
+        self.assertEqual(parsed.qty, 250)
+        self.assertEqual(parsed.of_value, '3')
+        self.assertEqual(parsed.op, 'OP20')
+        self.assertEqual(parsed.due, '2026-12-31')
+        self.assertEqual(parsed.version, '1')
+
+    def test_parse_without_version(self):
+        """Version field is optional."""
+        parsed = parse_structured_placard_qr(
+            f'PN:EXAMPLE-1001-A|MO:{_EXAMPLE_ORDER_REF}|QTY:250',
+            _EXAMPLE_ORDER_REF_REGEX,
+        )
+        self.assertEqual(parsed.pn, 'EXAMPLE-1001-A')
+        self.assertIsNone(parsed.version)
+
+    def test_parse_partial_optional_fields(self):
+        """MO and QTY may be omitted."""
+        parsed = parse_structured_placard_qr('PN:EXAMPLE-1001-A|OP:OP20')
+        self.assertEqual(parsed.pn, 'EXAMPLE-1001-A')
+        self.assertIsNone(parsed.mo)
+        self.assertIsNone(parsed.qty)
+        self.assertEqual(parsed.op, 'OP20')
+
+    def test_parse_rejects_malformed_segments(self):
+        """Invalid payloads are not treated as placard QR codes."""
+        self.assertIsNone(parse_structured_placard_qr('not-a-placard-qr'))
+        self.assertIsNone(
+            parse_structured_placard_qr(
+                f'PN:|MO:{_EXAMPLE_ORDER_REF}', _EXAMPLE_ORDER_REF_REGEX
+            )
+        )
+        self.assertIsNone(
+            parse_structured_placard_qr(
+                f'MO:{_EXAMPLE_ORDER_REF}', _EXAMPLE_ORDER_REF_REGEX
+            )
+        )
+
+    def test_parse_ignores_invalid_mo(self):
+        """MO values outside ORDER_REF_REGEX are dropped."""
+        parsed = parse_structured_placard_qr(
+            'PN:EXAMPLE-1001-A|MO:NOT-VALID|QTY:12'
+        )
+        self.assertIsNone(parsed.mo)
+        self.assertEqual(parsed.qty, 12)
 
 
 class ShopFloorBarcodeHelperTests(InvenTreeAPITestCase):
@@ -142,6 +208,30 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
         data = self.scan('wld-f008')
         self.assertEqual(data['stocklocation']['pk'], self.location_wld.pk)
 
+    def test_structured_placard_qr_scan(self):
+        """Structured placard QR fills part, order_ref, qty, and metadata."""
+        Part.objects.create(
+            name='Example placard part',
+            description='QR placard test',
+            IPN='EXAMPLE-1001-A',
+        )
+        plugin = registry.get_plugin(PLUGIN_SLUG)
+        plugin.set_setting('ORDER_REF_REGEX', _EXAMPLE_ORDER_REF_REGEX)
+        try:
+            data = self.scan(_EXAMPLE_PLACARD_QR)
+        finally:
+            plugin.set_setting('ORDER_REF_REGEX', DEFAULT_ORDER_REF_REGEX)
+
+        self.assertEqual(data['plugin'], PLUGIN_NAME)
+        self.assertEqual(data['match_type'], 'placard_qr')
+        self.assertTrue(data['placard_qr'])
+        self.assertEqual(data['part']['IPN'], 'EXAMPLE-1001-A')
+        self.assertEqual(data['order_ref'], _EXAMPLE_ORDER_REF)
+        self.assertEqual(data['qty'], 250)
+        self.assertEqual(data['qr']['of'], '3')
+        self.assertEqual(data['qr']['op'], 'OP20')
+        self.assertEqual(data['qr']['due'], '2026-12-31')
+
     def test_order_ref_scan_response(self):
         """Order placard barcode returns order_ref payload (not a model match)."""
         barcode = 'FAB0018526-003-0102'
@@ -230,6 +320,22 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
         self.assertNotIn('qty', json.loads(response.content))
 
 
+def _synthetic_qr_jpeg(text: str) -> bytes:
+    """Build a minimal JPEG with a single QR code (test data only)."""
+    from io import BytesIO
+
+    import qrcode
+    from PIL import Image
+
+    image = qrcode.make(text)
+    if not isinstance(image, Image.Image):
+        image = image.get_image()
+    rgb = image.convert('RGB')
+    out = BytesIO()
+    rgb.save(out, format='JPEG', quality=90)
+    return out.getvalue()
+
+
 def _synthetic_code128_jpeg(text: str) -> bytes:
     """Build a minimal JPEG with a single Code128 barcode (test data only)."""
     from io import BytesIO
@@ -259,6 +365,11 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
         cls.part = Part.objects.create(
             name='Snap test part', description='Synthetic placard', IPN='SNAP-IPN-77'
+        )
+        cls.qr_part = Part.objects.create(
+            name='Example placard part',
+            description='Structured QR placard',
+            IPN='EXAMPLE-1001-A',
         )
         cls.location = StockLocation.objects.create(name='SNAP-LOC-A1')
 
@@ -440,6 +551,49 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
         image.save(buf, format='JPEG', quality=85)
         payload = read_placard_still(buf.getvalue(), self.user)
         self.assertEqual(payload['part']['pk'], self.part.pk)
+
+    def test_read_placard_structured_qr_skips_ocr(self):
+        """Valid structured QR populates fields without running Tesseract OCR."""
+        try:
+            import zxingcpp  # noqa: F401
+        except ImportError:
+            self.skipTest('zxing-cpp not installed')
+
+        jpeg = _synthetic_qr_jpeg(_EXAMPLE_PLACARD_QR)
+        with patch(
+            'plugin.builtin.barcodes.placard_read._ocr_qty_bytes',
+            return_value=(999, 'QTY: 999'),
+        ) as ocr_mock:
+            payload = read_placard_still(
+                jpeg,
+                self.user,
+                order_regex=_EXAMPLE_ORDER_REF_REGEX,
+            )
+
+        ocr_mock.assert_not_called()
+        self.assertTrue(payload.get('placard_qr'))
+        self.assertEqual(payload['part']['pk'], self.qr_part.pk)
+        self.assertEqual(payload.get('order_ref'), _EXAMPLE_ORDER_REF)
+        self.assertEqual(payload.get('qty'), 250)
+        self.assertEqual(payload['qr']['op'], 'OP20')
+
+    def test_read_placard_non_placard_qr_runs_ocr(self):
+        """Generic QR URLs fall back to barcode routing and OCR."""
+        try:
+            import zxingcpp  # noqa: F401
+        except ImportError:
+            self.skipTest('zxing-cpp not installed')
+
+        jpeg = _synthetic_qr_jpeg('https://example.com/inventree')
+        with patch(
+            'plugin.builtin.barcodes.placard_read._ocr_qty_bytes',
+            return_value=(7, 'QTY: 7'),
+        ) as ocr_mock:
+            payload = read_placard_still(jpeg, self.user)
+
+        ocr_mock.assert_called_once()
+        self.assertNotIn('placard_qr', payload)
+        self.assertEqual(payload.get('qty'), 7)
 
     def test_read_placard_http_endpoint(self):
         """POST /read-placard/ returns JSON without persisting uploads."""

@@ -2,8 +2,10 @@ import { type Dispatch, type SetStateAction, useCallback } from 'react';
 
 import {
   extractOrderRefFromScan,
+  parseStructuredPlacardQr,
   preferLongerOrderRef,
-  sanitizeScannedBarcode
+  sanitizeScannedBarcode,
+  type ParsedStructuredPlacardQr
 } from '@lib/functions/shopFloorBarcode';
 import { t } from '@lingui/core/macro';
 import type { QuickCountScanTarget } from '../components/quickcount/QuickCountScannerContext';
@@ -27,6 +29,8 @@ type RouterDeps = {
   setScanError: (msg: string | undefined) => void;
   setUnknownPartIpn: (ipn: string | null) => void;
   focusQuantity: () => void;
+  applyPlacardQrMeta?: (meta: ParsedStructuredPlacardQr) => void;
+  applyQuantityFromScan?: (qty: number) => void;
 };
 
 export function useQuickCountScanRouter(
@@ -38,7 +42,9 @@ export function useQuickCountScanRouter(
     applyLocationPk,
     setScanError,
     setUnknownPartIpn,
-    focusQuantity
+    focusQuantity,
+    applyPlacardQrMeta,
+    applyQuantityFromScan
   } = deps;
 
   const processBarcodes = useCallback(
@@ -71,6 +77,47 @@ export function useQuickCountScanRouter(
       };
 
       for (const barcode of barcodes) {
+        const placardQr =
+          target === 'placard' || target === 'order'
+            ? parseStructuredPlacardQr(barcode)
+            : undefined;
+        if (placardQr) {
+          const data = await postQuickCountBarcode(barcode);
+          if (data.error) {
+            continue;
+          }
+
+          if (data.part?.pk && target === 'placard') {
+            applyPartFromApi(data.part);
+          }
+          if (data.order_ref) {
+            foldOrder(data.order_ref);
+          }
+          if (data.qty !== undefined && data.qty > 0 && applyQuantityFromScan) {
+            applyQuantityFromScan(data.qty);
+          }
+          if (data.placard_qr && data.qr) {
+            applyPlacardQrMeta?.({
+              pn: data.part?.IPN ?? placardQr.pn,
+              mo: data.order_ref ?? placardQr.mo,
+              qty: data.qty ?? placardQr.qty,
+              of: data.qr.of ?? placardQr.of,
+              op: data.qr.op ?? placardQr.op,
+              due: data.qr.due ?? placardQr.due,
+              v: data.qr.v ?? placardQr.v
+            });
+          } else {
+            applyPlacardQrMeta?.(placardQr);
+          }
+
+          if (target === 'placard') {
+            matchedTarget = true;
+          } else if (target === 'order' && data.order_ref) {
+            matchedTarget = true;
+          }
+          continue;
+        }
+
         const order = extractOrderRefFromScan(barcode);
         if (
           order &&
@@ -97,6 +144,10 @@ export function useQuickCountScanRouter(
             extractOrderRefFromScan(data.order_ref) ?? data.order_ref;
           foldOrder(normalized);
           continue;
+        }
+
+        if (data.qty !== undefined && data.qty > 0 && applyQuantityFromScan) {
+          applyQuantityFromScan(data.qty);
         }
 
         if (data.part && (target === 'placard' || target === 'part')) {
@@ -148,6 +199,8 @@ export function useQuickCountScanRouter(
     [
       applyLocationPk,
       applyPartFromApi,
+      applyPlacardQrMeta,
+      applyQuantityFromScan,
       focusQuantity,
       setOrderRef,
       setScanError,

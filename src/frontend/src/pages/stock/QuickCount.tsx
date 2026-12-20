@@ -2,7 +2,8 @@ import { getDetailUrl } from '@lib/functions/Navigation';
 import {
   extractOrderRefFromScan,
   preferLongerOrderRef,
-  sanitizeScannedBarcode
+  sanitizeScannedBarcode,
+  type ParsedStructuredPlacardQr
 } from '@lib/functions/shopFloorBarcode';
 import { ApiEndpoints, ModelType, UserRoles, apiUrl } from '@lib/index';
 import { t } from '@lingui/core/macro';
@@ -88,7 +89,7 @@ function QuickCountWorkbench({
   });
   const [orderRef, setOrderRef] = useState(() => sessionSeed?.orderRef ?? '');
   const [orderRefSource, setOrderRefSource] = useState<
-    'barcode' | 'text' | null
+    'barcode' | 'text' | 'qr' | null
   >(null);
   const [orderRefTextHint, setOrderRefTextHint] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number | ''>(
@@ -118,6 +119,9 @@ function QuickCountWorkbench({
     string | undefined
   >();
   const [systemQtyHint, setSystemQtyHint] = useState<number | null>(null);
+  const [placardQrContext, setPlacardQrContext] = useState<
+    ParsedStructuredPlacardQr | undefined
+  >();
 
   const orderRefInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
@@ -175,6 +179,17 @@ function QuickCountWorkbench({
     },
     [clearPlacardFieldHint, clearTargetScan, focusQuantity]
   );
+
+  const applyQuantityFromScan = useCallback(
+    (qty: number) => {
+      applyQuantityFromOcr(qty);
+    },
+    [applyQuantityFromOcr]
+  );
+
+  const applyPlacardQrMeta = useCallback((meta: ParsedStructuredPlacardQr) => {
+    setPlacardQrContext(meta);
+  }, []);
 
   const applyPartFromApi = useCallback(async (partPayload: unknown) => {
     let normalized = quickCountPartFromPayload(partPayload);
@@ -274,7 +289,9 @@ function QuickCountWorkbench({
     applyLocationPk,
     setScanError,
     setUnknownPartIpn,
-    focusQuantity
+    focusQuantity,
+    applyPlacardQrMeta,
+    applyQuantityFromScan
   });
 
   const runRouteBatch = useCallback(
@@ -368,6 +385,20 @@ function QuickCountWorkbench({
         applyQuantityFromOcr(result.qty);
       }
 
+      if (result.placard_qr && result.qr) {
+        setPlacardQrContext({
+          pn: result.part?.IPN ?? '',
+          mo: result.order_ref,
+          qty: result.qty,
+          of: result.qr.of,
+          op: result.qr.op,
+          due: result.qr.due,
+          v: result.qr.v
+        });
+      } else if (!result.placard_qr) {
+        setPlacardQrContext(undefined);
+      }
+
       if (target === 'placard') {
         const partAfter =
           (fillPart && result.part && (!onlyFillEmpty || !part)) ||
@@ -439,10 +470,28 @@ function QuickCountWorkbench({
     setPlacardEntryOpen(false);
     setMissingPlacardFieldHints(new Set());
     setPartFieldScanError(undefined);
+    setPlacardQrContext(undefined);
     setScanError(undefined);
     setSystemQtyHint(null);
     setPlacardClearKey((key) => key + 1);
   }, []);
+
+  const placardQrSummary = useMemo(() => {
+    if (!placardQrContext) {
+      return undefined;
+    }
+    const bits: string[] = [];
+    if (placardQrContext.of) {
+      bits.push(t`OF: ${placardQrContext.of}`);
+    }
+    if (placardQrContext.op) {
+      bits.push(t`OP: ${placardQrContext.op}`);
+    }
+    if (placardQrContext.due) {
+      bits.push(t`Due: ${placardQrContext.due}`);
+    }
+    return bits.length > 0 ? bits.join(' · ') : undefined;
+  }, [placardQrContext]);
 
   const validateForm = useCallback(
     (mode: 'add' | 'subtract'): string | null => {
@@ -848,6 +897,12 @@ function QuickCountWorkbench({
                 setQuantity(value);
               }}
             />
+
+            {placardQrSummary && (
+              <Text size='xs' c='dimmed'>
+                {placardQrSummary}
+              </Text>
+            )}
 
             <Group grow>
               <Button

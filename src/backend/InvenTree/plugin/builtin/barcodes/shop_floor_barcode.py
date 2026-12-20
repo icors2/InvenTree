@@ -23,7 +23,9 @@ import structlog
 
 from part.models import Part
 from plugin import InvenTreePlugin, registry
+from plugin.builtin.barcodes.placard_fields import apply_parsed_placard_qr_to_payload
 from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
+from plugin.builtin.barcodes.placard_qr import parse_structured_placard_qr
 from plugin.builtin.barcodes.snap_debug_capture import save_snap_debug_capture
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
@@ -45,99 +47,16 @@ from stock.quick_count_service import (
     quick_count_add,
     quick_count_subtract,
 )
+from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
+    DEFAULT_ORDER_REF_REGEX,
+    match_part_by_ipn,
+    matches_order_ref,
+    normalize_barcode,
+    resolve_stock_location_by_name,
+)
 from users.permissions import check_user_permission
 
 logger = structlog.get_logger('inventree')
-
-DEFAULT_ORDER_REF_REGEX = r'^[A-Z]{2,8}\d{6,7}-\d{3}(?:-\d{2,4})?$'
-
-
-def normalize_barcode(barcode_data: str) -> str:
-    """Return trimmed barcode text, or empty string if not usable."""
-    if not isinstance(barcode_data, str):
-        return ''
-
-    data = barcode_data.strip()
-    # Code 39 start/stop characters from some scanners
-    return data.strip('*')
-
-
-def match_part_by_ipn(barcode_data: str) -> Part | None:
-    """Match a Part by IPN (case-insensitive, trimmed).
-
-    When multiple parts share the same IPN (ignoring case), prefer an exact
-    case match. Otherwise return the lowest primary key without raising.
-    """
-    data = normalize_barcode(barcode_data)
-
-    if not data:
-        return None
-
-    matches = Part.objects.filter(IPN__iexact=data)
-
-    if not matches.exists():
-        return None
-
-    if exact := matches.filter(IPN=data).order_by('pk').first():
-        return exact
-
-    return matches.order_by('pk').first()
-
-
-def order_ref_pattern(regex: str) -> re.Pattern[str] | None:
-    """Compile the order reference regex, or None if invalid."""
-    if not regex:
-        return None
-
-    try:
-        return re.compile(regex)
-    except re.error:
-        logger.warning('ShopFloorBarcodePlugin: invalid ORDER_REF_REGEX: %s', regex)
-        return None
-
-
-def resolve_stock_location_by_name(
-    barcode_data: str,
-) -> tuple[StockLocation | None, str | None]:
-    """Match a stock location by its ``name`` field (trimmed, case-insensitive).
-
-    Returns:
-        (location, error): A unique match, no match (``None``, ``None``), or an
-        ambiguity error (``None``, message) when multiple locations share the
-        name ignoring case and there is no single exact-case match.
-    """
-    data = normalize_barcode(barcode_data)
-
-    if not data:
-        return None, None
-
-    matches = StockLocation.objects.filter(name__iexact=data)
-
-    if not matches.exists():
-        return None, None
-
-    if matches.count() == 1:
-        return matches.first(), None
-
-    exact = matches.filter(name=data).order_by('pk')
-    if exact.count() == 1:
-        return exact.first(), None
-
-    return None, _('Multiple stock locations match this name')
-
-
-def matches_order_ref(barcode_data: str, regex: str) -> bool:
-    """Return True if trimmed barcode data matches the order reference pattern."""
-    data = normalize_barcode(barcode_data).upper()
-
-    if not data:
-        return False
-
-    pattern = order_ref_pattern(regex)
-    if pattern is None:
-        return False
-
-    return pattern.fullmatch(data) is not None
 
 
 class ShopFloorBarcodePlacardOcrView(View):
@@ -225,6 +144,7 @@ class ShopFloorBarcodeReadPlacardView(View):
         content_type = getattr(upload, 'content_type', None)
 
         order_regex = DEFAULT_ORDER_REF_REGEX
+        ocr_fallback = True
         plugin = registry.get_plugin('shopfloorbarcode')
         if plugin is not None:
             order_regex = str(
@@ -232,6 +152,7 @@ class ShopFloorBarcodeReadPlacardView(View):
                     'ORDER_REF_REGEX', backup_value=DEFAULT_ORDER_REF_REGEX
                 )
             )
+            ocr_fallback = bool(plugin.get_setting('PLACARD_OCR_FALLBACK', True))
 
         expect = (request.POST.get('expect') or '').strip().lower() or None
         crop_retry = (request.POST.get('crop_retry') or '').lower() in (
@@ -258,6 +179,7 @@ class ShopFloorBarcodeReadPlacardView(View):
             crop=crop,
             expect=expect,
             crop_retry=crop_retry,
+            ocr_fallback=ocr_fallback,
         )
         timing_ms = (time.perf_counter() - started) * 1000
 
@@ -590,7 +512,7 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
         'Match part IPN barcodes, stock location name labels, and '
         'manufacturing/sales order line references from shop floor placards'
     )
-    VERSION = '1.5.0'
+    VERSION = '1.6.0'
     AUTHOR = _("Chris O'Neal InvenTree fork")
 
     # After internal InvenTree barcodes, before supplier-specific plugins.
@@ -604,6 +526,15 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 'The entire trimmed scan must match.'
             ),
             'default': DEFAULT_ORDER_REF_REGEX,
+        },
+        'PLACARD_OCR_FALLBACK': {
+            'name': _('Placard OCR fallback'),
+            'description': _(
+                'When enabled, still-image placard reads without a structured '
+                'QR code continue to use Tesseract OCR for quantity text.'
+            ),
+            'default': True,
+            'validator': bool,
         },
         'SNAP_DEBUG_CAPTURE': {
             'name': _('Save snap debug captures'),
@@ -657,6 +588,21 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
         if not data:
             return None
 
+        order_regex = str(
+            self.get_setting('ORDER_REF_REGEX', backup_value=DEFAULT_ORDER_REF_REGEX)
+        )
+
+        parsed_qr = parse_structured_placard_qr(data, order_regex)
+        if parsed_qr is not None:
+            payload: dict = {
+                'match_type': 'placard_qr',
+                'success': _('Recognized structured placard QR code'),
+            }
+            apply_parsed_placard_qr_to_payload(
+                payload, parsed_qr, user, expect=None, from_qr=True
+            )
+            return payload
+
         part = match_part_by_ipn(data)
 
         if part is not None:
@@ -669,10 +615,6 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 label: part.format_matched_response(user=user),
                 'success': _('Found matching part'),
             }
-
-        order_regex = str(
-            self.get_setting('ORDER_REF_REGEX', backup_value=DEFAULT_ORDER_REF_REGEX)
-        )
 
         if matches_order_ref(data, order_regex):
             order_ref = normalize_barcode(data).upper()

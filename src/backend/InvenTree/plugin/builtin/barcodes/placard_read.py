@@ -13,11 +13,17 @@ from plugin.builtin.barcodes.placard_ocr import (
     ocr_placard_image_bytes,
     preprocess_placard_image,
 )
+from plugin.builtin.barcodes.placard_fields import apply_parsed_placard_qr_to_payload
 from plugin.builtin.barcodes.placard_order_header import (
     ocr_order_header_fallback,
     select_best_order_ref,
 )
-from plugin.builtin.barcodes.shop_floor_barcode import (
+from plugin.builtin.barcodes.placard_qr import (
+    ParsedPlacardQr,
+    looks_like_structured_placard_qr,
+    parse_structured_placard_qr,
+)
+from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
     DEFAULT_ORDER_REF_REGEX,
     match_part_by_ipn,
     matches_order_ref,
@@ -186,6 +192,28 @@ def _ocr_qty_bytes(image_bytes: bytes) -> tuple[int | None, str]:
         return None, raw or ''
 
 
+def _pick_structured_placard_qr(
+    barcode_entries: list[dict[str, Any]],
+    order_regex: str,
+) -> ParsedPlacardQr | None:
+    """Prefer QR-formatted decodes, then any decode that looks like placard QR."""
+    candidates: list[tuple[int, str]] = []
+    for entry in barcode_entries:
+        text = entry.get('text') or ''
+        if not looks_like_structured_placard_qr(text):
+            continue
+        fmt = str(entry.get('format') or '').upper()
+        priority = 0 if 'QR' in fmt else 1
+        candidates.append((priority, text))
+
+    candidates.sort(key=lambda item: item[0])
+    for _priority, text in candidates:
+        parsed = parse_structured_placard_qr(text, order_regex)
+        if parsed is not None:
+            return parsed
+    return None
+
+
 def read_placard_still(
     image_bytes: bytes,
     user,
@@ -194,6 +222,7 @@ def read_placard_still(
     crop: dict[str, float] | None = None,
     expect: str | None = None,
     crop_retry: bool = False,
+    ocr_fallback: bool = True,
 ) -> dict[str, Any]:
     """Decode a placard still image in memory; never persists the image."""
     if not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
@@ -214,6 +243,26 @@ def read_placard_still(
     texts = [entry['text'] for entry in barcode_entries]
 
     payload: dict[str, Any] = {'barcodes': barcode_entries}
+
+    parsed_qr = _pick_structured_placard_qr(barcode_entries, order_regex)
+    if parsed_qr is not None:
+        apply_parsed_placard_qr_to_payload(
+            payload, parsed_qr, user, expect=expect, from_qr=True
+        )
+        if expect in (None, 'location', 'placard'):
+            for text in texts:
+                if looks_like_structured_placard_qr(text):
+                    continue
+                location, err = resolve_stock_location_by_name(text)
+                if err:
+                    payload['error'] = str(err)
+                    break
+                if location and check_user_permission(user, StockLocation, 'view'):
+                    label = StockLocation.barcode_model_type()
+                    payload[label] = location.format_matched_response(user=user)
+                    break
+        return payload
+
     order_candidates: list[str] = []
 
     for text in texts:
@@ -248,11 +297,12 @@ def read_placard_still(
                 payload[label] = location.format_matched_response(user=user)
                 break
 
-    qty, raw_text = _ocr_qty_bytes(working_bytes)
-    if raw_text:
-        payload['raw_text'] = raw_text
-    if qty is not None and expect in (None, 'qty', 'placard'):
-        payload['qty'] = qty
+    if ocr_fallback:
+        qty, raw_text = _ocr_qty_bytes(working_bytes)
+        if raw_text:
+            payload['raw_text'] = raw_text
+        if qty is not None and expect in (None, 'qty', 'placard'):
+            payload['qty'] = qty
 
     if expect == 'order' and 'order_ref' not in payload:
         for text in texts:
