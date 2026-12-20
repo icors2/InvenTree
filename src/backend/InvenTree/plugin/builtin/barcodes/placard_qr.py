@@ -8,7 +8,6 @@ from datetime import datetime
 
 from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
     DEFAULT_ORDER_REF_REGEX,
-    matches_order_ref,
     normalize_barcode,
 )
 
@@ -72,7 +71,12 @@ def parse_structured_placard_qr(
     text: str,
     order_regex: str = DEFAULT_ORDER_REF_REGEX,
 ) -> ParsedPlacardQr | None:
-    """Parse placard QR text; None if not a valid structured placard payload."""
+    """Parse placard QR text; None if not a valid structured placard payload.
+
+    ``order_regex`` is accepted for call-site compatibility; explicit ``MO:``
+    values are not validated against it (use ``matches_order_ref`` for 1D scans).
+    """
+    _ = order_regex
     data = normalize_barcode(text)
     if not data or not looks_like_structured_placard_qr(data):
         return None
@@ -98,8 +102,9 @@ def parse_structured_placard_qr(
     if not pn:
         return None
 
-    mo = fields.get('MO')
-    if mo and not matches_order_ref(mo, order_regex):
+    mo_raw = fields.get('MO')
+    mo = normalize_barcode(mo_raw).upper() if mo_raw else None
+    if not mo:
         mo = None
 
     qty = _parse_qty(fields['QTY']) if 'QTY' in fields else None

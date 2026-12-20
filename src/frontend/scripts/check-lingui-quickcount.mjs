@@ -55,7 +55,15 @@ const requiredMsgids = [
   'Matching parts exist, but none have in-stock quantity on hand.',
   'Mock',
   'No MO/SO',
-  'System quantity at this bin: {systemQtyHint} (enter your physical count below).'
+  'System quantity at this bin: {systemQtyHint} (enter your physical count below).',
+  'OF: {0}',
+  'OP: {0}',
+  'Due: {0}',
+  'Part not read from placard — type or scan IPN',
+  'Location not read from placard — type or scan',
+  'MO/SO not read from placard — type or scan',
+  'Quantity not read from placard — enter count',
+  'any field'
 ];
 
 const requiredFragments = ['Read \\"{hint}\\" — enter MO if correct'];

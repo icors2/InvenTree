@@ -151,7 +151,7 @@ function parsePlacardDue(raw: string): string | undefined {
 /** Parse pipe-delimited placard QR text; undefined when not a valid payload. */
 export function parseStructuredPlacardQr(
   text: string,
-  orderRegex: string = DEFAULT_ORDER_REF_REGEX
+  _orderRegex: string = DEFAULT_ORDER_REF_REGEX
 ): ParsedStructuredPlacardQr | undefined {
   const data = sanitizeScannedBarcode(text);
   if (!data || !looksLikeStructuredPlacardQr(data)) {
@@ -190,8 +190,11 @@ export function parseStructuredPlacardQr(
 
   const parsed: ParsedStructuredPlacardQr = { pn };
   const mo = fields.get('MO');
-  if (mo && matchesOrderRef(mo, orderRegex)) {
-    parsed.mo = normalizeOrderRefCandidate(mo);
+  if (mo) {
+    const normalizedMo = normalizeOrderRefCandidate(mo);
+    if (normalizedMo) {
+      parsed.mo = normalizedMo;
+    }
   }
   const qty = fields.get('QTY');
   if (qty !== undefined) {
