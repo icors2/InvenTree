@@ -32,6 +32,8 @@ def apply_parsed_placard_qr_to_payload(
         part = match_part_by_ipn(parsed.pn)
         if part and check_user_permission(user, Part, 'view'):
             payload['part'] = part.format_matched_response(user=user)
+        elif not part:
+            payload['unmatched_part_ipn'] = parsed.pn
 
     if parsed.mo and expect in (None, 'order', 'placard'):
         payload['order_ref'] = parsed.mo

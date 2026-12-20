@@ -83,13 +83,26 @@ class PlacardQrParseTests(InvenTreeAPITestCase):
             )
         )
 
-    def test_parse_ignores_invalid_mo(self):
-        """MO values outside ORDER_REF_REGEX are dropped."""
+    def test_parse_preserves_explicit_mo_regardless_of_order_regex(self):
+        """Structured QR trusts MO: labels; ORDER_REF_REGEX applies to 1D scans only."""
         parsed = parse_structured_placard_qr(
-            'PN:EXAMPLE-1001-A|MO:NOT-VALID|QTY:12'
+            'PN:EXAMPLE-1001-A|MO:MO000999999|QTY:12',
+            DEFAULT_ORDER_REF_REGEX,
         )
-        self.assertIsNone(parsed.mo)
+        self.assertEqual(parsed.mo, 'MO000999999')
         self.assertEqual(parsed.qty, 12)
+
+        hyphenated = parse_structured_placard_qr(
+            f'PN:EXAMPLE-1001-A|MO:{_EXAMPLE_ORDER_REF}|QTY:1',
+            DEFAULT_ORDER_REF_REGEX,
+        )
+        self.assertEqual(hyphenated.mo, _EXAMPLE_ORDER_REF)
+
+        labeled_freeform = parse_structured_placard_qr(
+            'PN:EXAMPLE-1001-A|MO:NOT-VALID|QTY:12',
+            DEFAULT_ORDER_REF_REGEX,
+        )
+        self.assertEqual(labeled_freeform.mo, 'NOT-VALID')
 
 
 class ShopFloorBarcodeHelperTests(InvenTreeAPITestCase):
@@ -210,7 +223,7 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
 
     def test_structured_placard_qr_scan(self):
         """Structured placard QR fills part, order_ref, qty, and metadata."""
-        Part.objects.create(
+        part = Part.objects.create(
             name='Example placard part',
             description='QR placard test',
             IPN='EXAMPLE-1001-A',
@@ -225,7 +238,7 @@ class ShopFloorBarcodePluginTests(InvenTreeAPITestCase):
         self.assertEqual(data['plugin'], PLUGIN_NAME)
         self.assertEqual(data['match_type'], 'placard_qr')
         self.assertTrue(data['placard_qr'])
-        self.assertEqual(data['part']['IPN'], 'EXAMPLE-1001-A')
+        self.assertEqual(data['part']['pk'], part.pk)
         self.assertEqual(data['order_ref'], _EXAMPLE_ORDER_REF)
         self.assertEqual(data['qty'], 250)
         self.assertEqual(data['qr']['of'], '3')
