@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from plugin.builtin.barcodes.shop_floor_barcode import (
+from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
     DEFAULT_ORDER_REF_REGEX,
     matches_order_ref,
     normalize_barcode,

@@ -23,7 +23,7 @@ from plugin.builtin.barcodes.placard_qr import (
     looks_like_structured_placard_qr,
     parse_structured_placard_qr,
 )
-from plugin.builtin.barcodes.shop_floor_barcode import (
+from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
     DEFAULT_ORDER_REF_REGEX,
     match_part_by_ipn,
     matches_order_ref,

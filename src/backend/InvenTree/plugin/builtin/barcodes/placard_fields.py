@@ -9,7 +9,7 @@ from plugin.builtin.barcodes.placard_qr import (
     ParsedPlacardQr,
     structured_placard_qr_to_response_fields,
 )
-from plugin.builtin.barcodes.shop_floor_barcode import match_part_by_ipn
+from plugin.builtin.barcodes.shop_floor_barcode_helpers import match_part_by_ipn
 from users.permissions import check_user_permission
 
 
