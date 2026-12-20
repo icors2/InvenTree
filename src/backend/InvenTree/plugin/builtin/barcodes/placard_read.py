@@ -13,7 +13,10 @@ from plugin.builtin.barcodes.placard_ocr import (
     ocr_placard_image_bytes,
     preprocess_placard_image,
 )
-from plugin.builtin.barcodes.placard_fields import apply_parsed_placard_qr_to_payload
+from plugin.builtin.barcodes.placard_fields import (
+    apply_parsed_placard_qr_to_payload,
+    placard_matched_part_payload,
+)
 from plugin.builtin.barcodes.placard_order_header import (
     ocr_order_header_fallback,
     select_best_order_ref,
@@ -277,7 +280,7 @@ def read_placard_still(
         for text in texts:
             part = match_part_by_ipn(text)
             if part and check_user_permission(user, Part, 'view'):
-                payload['part'] = part.format_matched_response(user=user)
+                payload['part'] = placard_matched_part_payload(part, user)
                 break
         if 'part' not in payload:
             from stock.quick_count_pending_part import pick_unmatched_part_ipn

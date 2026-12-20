@@ -84,7 +84,7 @@ msgstr "Löschen"
 #: src/components/items/ActionDropdown.tsx:284
 #: src/components/items/ActionDropdown.tsx:285
 #: src/components/modals/ReauthenticateModal.tsx:140
-#: src/components/quickcount/QuickCountSharedScanner.tsx:453
+#: src/components/quickcount/QuickCountSharedScanner.tsx:592
 #: src/components/tables/FilterSelectDrawer.tsx:679
 #: src/components/tables/FilterSelectDrawer.tsx:731
 #: src/contexts/ThemeContext.tsx:57
@@ -188,7 +188,7 @@ msgstr "Nein"
 #: src/pages/build/BuildOrderDetailsPanel.tsx:45
 #: src/pages/part/PartDetail.tsx:775
 #: src/pages/part/bom/BomCompare.tsx:203
-#: src/pages/stock/QuickCount.tsx:788
+#: src/pages/stock/QuickCount.tsx:789
 #: src/tables/build/BuildOrderParametricTable.tsx:29
 #: src/tables/general/AuditLogTable.tsx:247
 #: src/tables/part/PartTestResultTable.tsx:251
@@ -697,7 +697,7 @@ msgstr ""
 #: src/components/nav/NavigationTree.tsx:441
 #: src/components/nav/NotificationDrawer.tsx:259
 #: src/components/nav/SearchDrawer.tsx:612
-#: src/components/quickcount/QuickCountSharedScanner.tsx:546
+#: src/components/quickcount/QuickCountSharedScanner.tsx:643
 #: src/components/settings/SettingList.tsx:158
 #: src/components/tables/InvenTreeTableHeader.tsx:203
 #: src/components/wizards/ImportPartWizard.tsx:574
@@ -852,7 +852,8 @@ msgstr "Barcode"
 
 #: src/components/barcodes/BarcodeInput.tsx:67
 #: src/components/barcodes/BarcodeKeyboardInput.tsx:18
-#: src/components/quickcount/QuickCountSharedScanner.tsx:554
+#: src/components/quickcount/QuickCountSharedScanner.tsx:553
+#: src/components/quickcount/QuickCountSharedScanner.tsx:652
 #: src/defaults/actions.tsx:173
 msgid "Scan"
 msgstr "Scannen"
@@ -1516,8 +1517,8 @@ msgstr ""
 #: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:40
 #: src/components/nav/NavigationDrawer.tsx:122
 #: src/defaults/actions.tsx:184
-#: src/pages/stock/QuickCount.tsx:971
-#: src/pages/stock/QuickCount.tsx:984
+#: src/pages/stock/QuickCount.tsx:972
+#: src/pages/stock/QuickCount.tsx:985
 msgid "Quick Count"
 msgstr ""
 
@@ -2930,7 +2931,7 @@ msgstr "Ändern"
 
 #: src/components/items/RoleTable.tsx:149
 #: src/forms/StockForms.tsx:1685
-#: src/pages/stock/QuickCount.tsx:919
+#: src/pages/stock/QuickCount.tsx:920
 #: src/tables/stock/StockItemTestResultTable.tsx:372
 msgid "Add"
 msgstr "Hinzufügen"
@@ -3987,7 +3988,7 @@ msgstr ""
 #: src/forms/StockForms.tsx:1931
 #: src/pages/Index/Settings/AccountSettings/AccountDetailPanel.tsx:88
 #: src/pages/core/UserDetailsPanel.tsx:136
-#: src/pages/stock/QuickCount.tsx:804
+#: src/pages/stock/QuickCount.tsx:805
 #: src/pages/stock/StockDetailsPanel.tsx:237
 #: src/tables/general/AuditLogTable.tsx:246
 msgid "Location"
@@ -4362,27 +4363,27 @@ msgstr ""
 #~ msgid "Read quantity from placard — use the camera above"
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:43
+#: src/components/quickcount/QuickCountSharedScanner.tsx:51
 msgid "Snap or scan part IPN — camera above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:44
+#: src/components/quickcount/QuickCountSharedScanner.tsx:52
 msgid "Snap or scan location — camera above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:45
+#: src/components/quickcount/QuickCountSharedScanner.tsx:53
 msgid "Snap or scan source location — camera above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:46
+#: src/components/quickcount/QuickCountSharedScanner.tsx:54
 msgid "Snap or scan destination location — camera above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:47
+#: src/components/quickcount/QuickCountSharedScanner.tsx:55
 msgid "Snap or scan MO/SO — camera above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:48
+#: src/components/quickcount/QuickCountSharedScanner.tsx:56
 msgid "Snap placard to read quantity — camera above"
 msgstr ""
 
@@ -4402,64 +4403,98 @@ msgstr ""
 #~ msgid "Try again in a moment or use the field file capture if the camera is blocked."
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:309
-msgid "Camera not ready"
-msgstr ""
-
-#: src/components/quickcount/QuickCountSharedScanner.tsx:310
-msgid "Allow camera access or try again. The preview timed out."
-msgstr ""
-
-#: src/components/quickcount/QuickCountSharedScanner.tsx:328
-msgid "In-page camera snap failed"
-msgstr ""
-
-#: src/components/quickcount/QuickCountSharedScanner.tsx:330
-msgid "Use “Use iPad camera app” below if the live preview will not capture."
-msgstr ""
-
-#: src/components/quickcount/QuickCountSharedScanner.tsx:331
-msgid "Check camera permission and try again."
-msgstr ""
-
 #: src/components/quickcount/QuickCountSharedScanner.tsx:335
 #~ msgid "Live preview only — tap Snap when the placard is in focus."
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:346
-msgid "Camera timed out"
+#: src/components/quickcount/QuickCountSharedScanner.tsx:339
+msgid "Camera not ready"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:347
-msgid "Snap took too long. Cancel field scan or try again."
+#: src/components/quickcount/QuickCountSharedScanner.tsx:340
+msgid "Allow camera access or try again. The preview timed out."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:358
+msgid "In-page camera snap failed"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:360
+msgid "Use “Use iPad camera app” below if the live preview will not capture."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:361
+msgid "Check camera permission and try again."
 msgstr ""
 
 #: src/components/quickcount/QuickCountSharedScanner.tsx:376
+msgid "Camera timed out"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:377
+msgid "Snap took too long. Cancel field scan or try again."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:406
 msgid "Snap placard"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:378
+#: src/components/quickcount/QuickCountSharedScanner.tsx:408
 msgid "Snap location"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:380
+#: src/components/quickcount/QuickCountSharedScanner.tsx:410
 msgid "Snap MO/SO"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:381
+#: src/components/quickcount/QuickCountSharedScanner.tsx:411
 msgid "Snap for quantity"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:439
-msgid "Camera"
+#: src/components/quickcount/QuickCountSharedScanner.tsx:417
+msgid "Scan part IPN with the barcode scanner above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:488
+#: src/components/quickcount/QuickCountSharedScanner.tsx:419
+msgid "Scan MO/SO with the barcode scanner above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:421
+msgid "Scan quantity barcode or snap placard (expand photo snap below)"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:422
+msgid "Scan location with the barcode scanner above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:506
 msgid "Use iPad camera app"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:493
+#: src/components/quickcount/QuickCountSharedScanner.tsx:510
 msgid "Snap uses the live preview above. The iPad camera app is optional and opens only from the button below it."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:531
+#: src/components/quickcount/QuickCountSharedScanner.tsx:537
+msgid "Camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:532
+#: src/components/quickcount/QuickCountSharedScanner.tsx:537
+msgid "Barcode / QR Scanner"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:566
+msgid "Hide placard photo snap"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:568
+msgid "Snap placard photo instead"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:660
+msgid "Scan structured placard QR codes or standard barcodes with the live scanner above, or use a handheld wedge scanner in the input field."
 msgstr ""
 
 #: src/components/quickcount/QuickCountSnapDebugPanel.tsx:20
@@ -7242,7 +7277,7 @@ msgid "Stock transaction notes"
 msgstr ""
 
 #: src/forms/StockForms.tsx:1724
-#: src/pages/stock/QuickCount.tsx:1009
+#: src/pages/stock/QuickCount.tsx:1010
 msgid "Count"
 msgstr "Anzahl"
 
@@ -11750,7 +11785,7 @@ msgstr ""
 
 #: src/pages/stock/QuickCount.tsx:536
 #: src/pages/stock/QuickCount.tsx:545
-#: src/pages/stock/QuickCount.tsx:972
+#: src/pages/stock/QuickCount.tsx:973
 msgid "Permission denied"
 msgstr "Permission denied"
 
@@ -11817,67 +11852,71 @@ msgid "No part with IPN {ipn}"
 msgstr ""
 
 #: src/pages/stock/QuickCount.tsx:715
-msgid "Snap a photo of each placard with the camera above, type a part IPN under Snap placard when there is no label, or use field scan buttons and the wedge scanner. Location is remembered between parts."
+msgid "Choose Camera or Barcode / QR Scanner at the top, then snap a placard photo or scan live. Type a part IPN when there is no label, or use field scan buttons and the wedge scanner. Location is remembered between parts."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:726
+#: src/pages/stock/QuickCount.tsx:715
+#~ msgid "Snap a photo of each placard with the camera above, type a part IPN under Snap placard when there is no label, or use field scan buttons and the wedge scanner. Location is remembered between parts."
+#~ msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:727
 msgid "Restored after reload"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:730
+#: src/pages/stock/QuickCount.tsx:731
 msgid "Safari reloaded this tab; your in-progress Quick Count fields were restored from this session."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:740
+#: src/pages/stock/QuickCount.tsx:741
 msgid "No part with IPN {unknownPartIpn}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:743
+#: src/pages/stock/QuickCount.tsx:744
 msgid "The barcode was read successfully, but no part uses this IPN in InvenTree."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:749
+#: src/pages/stock/QuickCount.tsx:750
 msgid "Subtract is not available until a real part exists with stock at this location."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:761
+#: src/pages/stock/QuickCount.tsx:762
 msgid "Count anyway and flag for admin"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:812
+#: src/pages/stock/QuickCount.tsx:813
 msgid "MO/SO optional"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:813
+#: src/pages/stock/QuickCount.tsx:814
 msgid "No manufacturing or sales order is set. Subtract may not find stock without a matching order reference on the item."
 msgstr ""
 
 #. placeholder {0}: part.pk
-#: src/pages/stock/QuickCount.tsx:833
+#: src/pages/stock/QuickCount.tsx:834
 msgid "Part #{0}"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:849
+#: src/pages/stock/QuickCount.tsx:850
 msgid "View part"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:881
+#: src/pages/stock/QuickCount.tsx:882
 msgid "System quantity at this bin: {systemQtyHint} (enter your physical count below)."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:932
+#: src/pages/stock/QuickCount.tsx:933
 msgid "Subtract"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:973
+#: src/pages/stock/QuickCount.tsx:974
 msgid "Quick Count needs view access to parts, stock locations, and stock items."
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:1012
+#: src/pages/stock/QuickCount.tsx:1013
 msgid "Find"
 msgstr ""
 
-#: src/pages/stock/QuickCount.tsx:1015
+#: src/pages/stock/QuickCount.tsx:1016
 msgid "Move Location"
 msgstr ""
 

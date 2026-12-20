@@ -4,15 +4,19 @@ import {
   Alert,
   Button,
   Card,
+  Collapse,
   Group,
   LoadingOverlay,
+  SegmentedControl,
   Stack,
   Text
 } from '@mantine/core';
+import { useLocalStorage } from '@mantine/hooks';
 import { showNotification } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { StylishText } from '@lib/components/StylishText';
+import BarcodeCameraInput from '../barcodes/BarcodeCameraInput';
 import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import {
   type PlacardBarcodeHit,
@@ -31,6 +35,10 @@ import {
 } from './QuickCountScannerContext';
 import { isAppleMobileDevice } from './quickCountCaptureEnv';
 import { preparePlacardUploadJpeg } from './quickCountPlacardImage';
+import {
+  type QuickCountPrimaryScanMethod,
+  QUICK_COUNT_PRIMARY_SCAN_METHOD_KEY
+} from './quickCountScanMethod';
 import { setQuickCountSnapClientMeta } from './quickCountSnapClientMeta';
 import { logSnapDebug } from './quickCountSnapDebug';
 
@@ -130,7 +138,14 @@ export function QuickCountSharedScanner({
   const [snapping, setSnapping] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [snap, setSnap] = useState<SnapState | null>(null);
+  const [placardCameraExpanded, setPlacardCameraExpanded] = useState(false);
+  const [primaryScanMethod, setPrimaryScanMethod] =
+    useLocalStorage<QuickCountPrimaryScanMethod>({
+      key: QUICK_COUNT_PRIMARY_SCAN_METHOD_KEY,
+      defaultValue: 'camera'
+    });
   const showNativeCameraOption = isAppleMobileDevice();
+  const barcodeScanMode = primaryScanMethod === 'barcode';
 
   useEffect(() => {
     snapStateRef.current = snap;
@@ -164,8 +179,23 @@ export function QuickCountSharedScanner({
       releaseSnapAssets();
       return;
     }
+    if (barcodeScanMode && !placardCameraExpanded) {
+      cameraRef.current?.stopPreview();
+      return;
+    }
     void cameraRef.current?.resumeLivePreview();
-  }, [scanTarget, releaseSnapAssets]);
+  }, [
+    barcodeScanMode,
+    placardCameraExpanded,
+    scanTarget,
+    releaseSnapAssets
+  ]);
+
+  useEffect(() => {
+    if (barcodeScanMode) {
+      cameraRef.current?.stopPreview();
+    }
+  }, [barcodeScanMode]);
 
   const expectForTarget = (
     target: QuickCountScanTarget
@@ -381,7 +411,17 @@ export function QuickCountSharedScanner({
           : t`Snap for quantity`;
 
   const banner =
-    scanTarget !== 'placard' ? TARGET_BANNER[scanTarget] : undefined;
+    scanTarget !== 'placard'
+      ? barcodeScanMode
+        ? scanTarget === 'part'
+          ? t`Scan part IPN with the barcode scanner above`
+          : scanTarget === 'order'
+            ? t`Scan MO/SO with the barcode scanner above`
+            : scanTarget === 'qty'
+              ? t`Scan quantity barcode or snap placard (expand photo snap below)`
+              : t`Scan location with the barcode scanner above`
+        : TARGET_BANNER[scanTarget]
+      : undefined;
 
   const placardPartField =
     scanTarget === 'placard' &&
@@ -432,11 +472,110 @@ export function QuickCountSharedScanner({
     await retryCrop(norm);
   };
 
+  const cameraPrimaryUi = (
+    <>
+      <QuickCountCameraPreview
+        ref={cameraRef}
+        resetKey={0}
+        hidden={Boolean(snap)}
+        onAvailabilityChange={setCameraAvailable}
+        onPreviewReadyChange={setPreviewReady}
+      />
+
+      {!snap && (
+        <>
+          <Button
+            type='button'
+            size='lg'
+            fullWidth
+            loading={snapping || processing}
+            disabled={!previewReady}
+            onClick={() => void performInPageSnap()}
+          >
+            {snapButtonLabel}
+          </Button>
+          {showNativeCameraOption && (
+            <Button
+              type='button'
+              variant='light'
+              size='compact-md'
+              fullWidth
+              loading={snapping || processing}
+              onClick={() => void performNativeCameraSnap()}
+            >
+              <Trans>Use iPad camera app</Trans>
+            </Button>
+          )}
+          <Text size='xs' c='dimmed' ta='center'>
+            <Trans>
+              Snap uses the live preview above. The iPad camera app is optional
+              and opens only from the button below it.
+            </Trans>
+          </Text>
+        </>
+      )}
+    </>
+  );
+
   return (
     <div ref={scannerSectionRef}>
       <Card withBorder p='md'>
         <Stack gap='sm'>
-          <StylishText size='lg'>{t`Camera`}</StylishText>
+          <SegmentedControl
+            fullWidth
+            value={primaryScanMethod}
+            onChange={(value) =>
+              setPrimaryScanMethod(value as QuickCountPrimaryScanMethod)
+            }
+            data={[
+              { label: t`Camera`, value: 'camera' },
+              { label: t`Barcode / QR Scanner`, value: 'barcode' }
+            ]}
+          />
+
+          <StylishText size='lg'>
+            {barcodeScanMode ? t`Barcode / QR Scanner` : t`Camera`}
+          </StylishText>
+
+          {barcodeScanMode && (
+            <Stack gap='sm'>
+              <BarcodeCameraInput
+                onScan={onWedgeScan}
+                placardScanMode
+                autoStartCamera
+                analysisActive={!processing}
+                sessionResetKey={placardClearKey}
+                onCameraAvailabilityChange={setCameraAvailable}
+              />
+              <BarcodeKeyboardInput
+                onScan={onWedgeScan}
+                processing={processing}
+                actionText={t`Scan`}
+                ariaLabel='quick-count-main-barcode-input'
+                autoFocus
+                showSubmitButton={false}
+              />
+              {placardPartField}
+              <Button
+                type='button'
+                variant='subtle'
+                size='compact-sm'
+                onClick={() => setPlacardCameraExpanded((open) => !open)}
+              >
+                {placardCameraExpanded ? (
+                  <Trans>Hide placard photo snap</Trans>
+                ) : (
+                  <Trans>Snap placard photo instead</Trans>
+                )}
+              </Button>
+              <Collapse expanded={placardCameraExpanded}>
+                {cameraPrimaryUi}
+              </Collapse>
+            </Stack>
+          )}
+
+          {!barcodeScanMode && cameraPrimaryUi}
+          {!barcodeScanMode && !snap && placardPartField}
 
           {banner && (
             <Alert color='blue' variant='light' p='xs'>
@@ -454,48 +593,6 @@ export function QuickCountSharedScanner({
                 </Button>
               </Group>
             </Alert>
-          )}
-
-          <QuickCountCameraPreview
-            ref={cameraRef}
-            resetKey={0}
-            hidden={Boolean(snap)}
-            onAvailabilityChange={setCameraAvailable}
-            onPreviewReadyChange={setPreviewReady}
-          />
-
-          {!snap && (
-            <>
-              <Button
-                type='button'
-                size='lg'
-                fullWidth
-                loading={snapping || processing}
-                disabled={!previewReady}
-                onClick={() => void performInPageSnap()}
-              >
-                {snapButtonLabel}
-              </Button>
-              {showNativeCameraOption && (
-                <Button
-                  type='button'
-                  variant='light'
-                  size='compact-md'
-                  fullWidth
-                  loading={snapping || processing}
-                  onClick={() => void performNativeCameraSnap()}
-                >
-                  <Trans>Use iPad camera app</Trans>
-                </Button>
-              )}
-              {placardPartField}
-              <Text size='xs' c='dimmed' ta='center'>
-                <Trans>
-                  Snap uses the live preview above. The iPad camera app is
-                  optional and opens only from the button below it.
-                </Trans>
-              </Text>
-            </>
           )}
 
           {snap && (
@@ -548,14 +645,25 @@ export function QuickCountSharedScanner({
             </Alert>
           )}
 
-          <BarcodeKeyboardInput
-            onScan={onWedgeScan}
-            processing={processing}
-            actionText={t`Scan`}
-            ariaLabel='quick-count-main-wedge-input'
-            autoFocus={false}
-            showSubmitButton={false}
-          />
+          {!barcodeScanMode && (
+            <BarcodeKeyboardInput
+              onScan={onWedgeScan}
+              processing={processing}
+              actionText={t`Scan`}
+              ariaLabel='quick-count-main-wedge-input'
+              autoFocus={false}
+              showSubmitButton={false}
+            />
+          )}
+          {barcodeScanMode && (
+            <Text size='xs' c='dimmed' ta='center'>
+              <Trans>
+                Scan structured placard QR codes or standard barcodes with the
+                live scanner above, or use a handheld wedge scanner in the input
+                field.
+              </Trans>
+            </Text>
+          )}
         </Stack>
       </Card>
     </div>

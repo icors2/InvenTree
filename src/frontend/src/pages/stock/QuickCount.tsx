@@ -713,9 +713,10 @@ function QuickCountWorkbench({
     <Stack gap='md' maw={640}>
       <Text c='dimmed' size='sm'>
         <Trans>
-          Snap a photo of each placard with the camera above, type a part IPN
-          under Snap placard when there is no label, or use field scan buttons
-          and the wedge scanner. Location is remembered between parts.
+          Choose Camera or Barcode / QR Scanner at the top, then snap a placard
+          photo or scan live. Type a part IPN when there is no label, or use
+          field scan buttons and the wedge scanner. Location is remembered
+          between parts.
         </Trans>
       </Text>
 
