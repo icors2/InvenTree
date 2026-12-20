@@ -16,6 +16,13 @@ export type PlacardBarcodeHit = {
   bbox?: PlacardBarcodeBBox;
 };
 
+export type PlacardQrMeta = {
+  v?: string;
+  of?: string;
+  op?: string;
+  due?: string;
+};
+
 export type ReadPlacardResult = {
   part?: {
     pk: number;
@@ -29,13 +36,15 @@ export type ReadPlacardResult = {
     name: string;
   };
   order_ref?: string;
-  order_ref_source?: 'barcode' | 'text';
+  order_ref_source?: 'barcode' | 'text' | 'qr';
   order_ref_text_hint?: string;
   order_header_ocr_text?: string;
   order_header_ocr_used?: boolean;
   qty?: number;
   barcodes?: PlacardBarcodeHit[];
   raw_text?: string;
+  placard_qr?: boolean;
+  qr?: PlacardQrMeta;
   error?: string;
 };
 

@@ -7,6 +7,14 @@ export type QuickCountBarcodeResult = {
   stocklocation?: { pk: number };
   order_ref?: string;
   unmatched_part_ipn?: string;
+  qty?: number;
+  placard_qr?: boolean;
+  qr?: {
+    v?: string;
+    of?: string;
+    op?: string;
+    due?: string;
+  };
   error?: string;
 };
 
