@@ -20,6 +20,7 @@ import {
 import {
   type CameraDevice,
   Html5Qrcode,
+  Html5QrcodeScannerState,
   Html5QrcodeSupportedFormats
 } from 'html5-qrcode';
 import {
@@ -69,6 +70,38 @@ declare global {
 // feels much faster than the legacy 10fps software loop while staying gentle
 // on the CPU.
 const NATIVE_DETECT_INTERVAL_MS = 100;
+
+function legacyStopErrorMessage(err: unknown): string {
+  return typeof err === 'string' ? err : String(err);
+}
+
+function isBenignLegacyScannerStopError(message: string): boolean {
+  return /not running or paused/i.test(message);
+}
+
+function isLegacyScannerActive(scanner: Html5Qrcode): boolean {
+  const state = scanner.getState?.();
+  return (
+    state === Html5QrcodeScannerState.SCANNING ||
+    state === Html5QrcodeScannerState.PAUSED
+  );
+}
+
+async function stopLegacyScannerSafely(
+  scanner: Html5Qrcode | null | undefined
+): Promise<void> {
+  if (!scanner || !isLegacyScannerActive(scanner)) {
+    return;
+  }
+  try {
+    await scanner.stop();
+  } catch (err) {
+    const message = legacyStopErrorMessage(err);
+    if (!isBenignLegacyScannerStopError(message)) {
+      console.warn(`Legacy scanner stop error = ${message}`);
+    }
+  }
+}
 
 const PLACARD_BARCODE_FORMATS = [
   Html5QrcodeSupportedFormats.CODE_128,
@@ -148,6 +181,8 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
     const placardOcrStartTimerRef = useRef<number | null>(null);
     const sessionBarcodeSetRef = useRef<Set<string>>(new Set());
     const autoStartAttemptedRef = useRef(false);
+    const componentMountedRef = useRef(true);
+    const legacyStartInFlightRef = useRef(false);
 
     useImperativeHandle(
       ref,
@@ -267,13 +302,16 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [autoStartCamera, camId]);
 
-    // Cleanup native resources on unmount
+    // Cleanup native resources and legacy scanner on unmount
     useEffect(() => {
       return () => {
+        componentMountedRef.current = false;
+        legacyStartInFlightRef.current = false;
         if (detectTimerRef.current !== null) {
           window.clearInterval(detectTimerRef.current);
         }
         streamRef.current?.getTracks().forEach((track) => track.stop());
+        void stopLegacyScannerSafely(legacyScannerRef.current);
       };
     }, []);
 
@@ -478,60 +516,95 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
     function startLegacyScanning(device?: CameraDevice) {
       const target = device ?? camId;
       const scanner = legacyScannerRef.current;
-      if (target && scanner && !scanningEnabled) {
-        scanner
-          .start(
-            target.id,
-            {
-              fps: placardScanMode ? 15 : 10,
-              qrbox: placardScanMode
-                ? (width, height) => ({
-                    width: Math.min(Math.floor(width * 0.95), 920),
-                    height: Math.min(Math.floor(height * 0.45), 300)
-                  })
-                : { width: 250, height: 250 },
-              aspectRatio: placardScanMode ? 1.777778 : 1.0
-            },
-            (decodedText) => {
-              if (!analysisActive) {
-                return;
-              }
-              if (collectWindowMs > 0) {
-                ingestScanValue(decodedText);
-                return;
-              }
-              scanner.pause();
-              handleScanResult(decodedText);
-              scanner.resume();
-            },
-            (errorMessage) => {
-              if (
-                errorMessage !=
-                'QR code parse error, error = NotFoundException: No MultiFormat Readers were able to detect the code.'
-              ) {
-                console.warn(`Code scan error = ${errorMessage}`);
-              }
-            }
-          )
-          .catch((err: string) => {
-            showNotification({
-              title: t`Error while scanning`,
-              message: err,
-              color: 'red',
-              icon: <IconX />
-            });
-          });
-        setScanningEnabled(true);
-        placardOcrAttemptsRef.current = 0;
-        schedulePlacardOcrCapture();
-        onCameraAvailabilityChange?.(true);
+      if (
+        !target ||
+        !scanner ||
+        scanningEnabled ||
+        legacyStartInFlightRef.current
+      ) {
+        return;
       }
+
+      legacyStartInFlightRef.current = true;
+      scanner
+        .start(
+          target.id,
+          {
+            fps: placardScanMode ? 15 : 10,
+            qrbox: placardScanMode
+              ? (width, height) => ({
+                  width: Math.min(Math.floor(width * 0.95), 920),
+                  height: Math.min(Math.floor(height * 0.45), 300)
+                })
+              : { width: 250, height: 250 },
+            aspectRatio: placardScanMode ? 1.777778 : 1.0
+          },
+          (decodedText) => {
+            if (!analysisActive) {
+              return;
+            }
+            if (collectWindowMs > 0) {
+              ingestScanValue(decodedText);
+              return;
+            }
+            scanner.pause();
+            handleScanResult(decodedText);
+            scanner.resume();
+          },
+          (errorMessage) => {
+            if (
+              errorMessage !=
+              'QR code parse error, error = NotFoundException: No MultiFormat Readers were able to detect the code.'
+            ) {
+              console.warn(`Code scan error = ${errorMessage}`);
+            }
+          }
+        )
+        .then(() => {
+          legacyStartInFlightRef.current = false;
+          if (!componentMountedRef.current) {
+            void stopLegacyScannerSafely(scanner);
+            return;
+          }
+          setScanningEnabled(true);
+          placardOcrAttemptsRef.current = 0;
+          schedulePlacardOcrCapture();
+          onCameraAvailabilityChange?.(true);
+        })
+        .catch((err: string) => {
+          legacyStartInFlightRef.current = false;
+          if (!componentMountedRef.current) {
+            void stopLegacyScannerSafely(scanner);
+            return;
+          }
+          setScanningEnabled(false);
+          onCameraAvailabilityChange?.(false);
+          showNotification({
+            title: t`Error while scanning`,
+            message: err,
+            color: 'red',
+            icon: <IconX />
+          });
+        });
     }
 
     function stopLegacyScanning() {
       const scanner = legacyScannerRef.current;
-      if (scanner && scanningEnabled) {
-        scanner.stop().catch((err: string) => {
+      legacyStartInFlightRef.current = false;
+      setScanningEnabled(false);
+      if (placardOcrStartTimerRef.current !== null) {
+        window.clearTimeout(placardOcrStartTimerRef.current);
+        placardOcrStartTimerRef.current = null;
+      }
+      if (!scanner || !isLegacyScannerActive(scanner)) {
+        return;
+      }
+      try {
+        const stopPromise = scanner.stop();
+        stopPromise.catch((err: string) => {
+          if (isBenignLegacyScannerStopError(err)) {
+            return;
+          }
           showNotification({
             title: t`Error while stopping`,
             message: err,
@@ -539,10 +612,15 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
             icon: <IconX />
           });
         });
-        setScanningEnabled(false);
-        if (placardOcrStartTimerRef.current !== null) {
-          window.clearTimeout(placardOcrStartTimerRef.current);
-          placardOcrStartTimerRef.current = null;
+      } catch (err) {
+        const message = legacyStopErrorMessage(err);
+        if (!isBenignLegacyScannerStopError(message)) {
+          showNotification({
+            title: t`Error while stopping`,
+            message,
+            color: 'red',
+            icon: <IconX />
+          });
         }
       }
     }
