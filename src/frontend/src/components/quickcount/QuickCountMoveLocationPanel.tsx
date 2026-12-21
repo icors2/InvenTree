@@ -23,9 +23,7 @@ import {
   postQuickCountMoveLocation,
   postQuickCountMoveLocationPreview
 } from '../../hooks/UseQuickCountMoveLocation';
-import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
-import { quickCountStockLocationFromPayload } from '../../hooks/quickCountApiPayload';
 import { useScanBurstBuffer } from '../../hooks/useScanBurstBuffer';
 import { useUserState } from '../../states/UserState';
 import { QuickCountLocationField } from './QuickCountLocationField';
@@ -33,7 +31,7 @@ import {
   type QuickCountScanTarget,
   useQuickCountScanner
 } from './QuickCountScannerContext';
-import { QuickCountSharedScanner } from './QuickCountSharedScanner';
+import { QuickCountInlineBarcodeScanner } from './QuickCountInlineBarcodeScanner';
 
 const WEDGE_BURST_IDLE_MS = 500;
 
@@ -83,7 +81,7 @@ export function QuickCountMoveLocationPanel() {
   >();
   const [scanError, setScanError] = useState<string | undefined>();
   const [scanning, setScanning] = useState(false);
-  const [placardClearKey, setPlacardClearKey] = useState(0);
+  const [scannerResetKey, setScannerResetKey] = useState(0);
   const [preview, setPreview] = useState<QuickCountMoveLocationPreview | null>(
     null
   );
@@ -221,31 +219,6 @@ export function QuickCountMoveLocationPanel() {
     [queueWedgeScan]
   );
 
-  const applyReadPlacardResult = useCallback(
-    (placardResult: ReadPlacardResult, target: QuickCountScanTarget) => {
-      if (placardResult.error) {
-        setScanError(String(placardResult.error));
-      }
-      const resolved = quickCountStockLocationFromPayload(
-        placardResult.stocklocation
-      );
-      if (
-        !resolved ||
-        (target !== 'location' &&
-          target !== 'move_source' &&
-          target !== 'move_destination')
-      ) {
-        return;
-      }
-      if (target === 'move_destination' || stepRef.current === 'destination') {
-        applyDestinationPk(resolved.pk);
-      } else {
-        applySourcePk(resolved.pk);
-      }
-    },
-    [applyDestinationPk, applySourcePk]
-  );
-
   useEffect(() => {
     if (step !== 'confirm' || !sourcePk || !destinationPk) {
       return;
@@ -304,7 +277,7 @@ export function QuickCountMoveLocationPanel() {
     setPreview(null);
     setPreviewError(undefined);
     setResult(null);
-    setPlacardClearKey((key) => key + 1);
+    setScannerResetKey((key) => key + 1);
     requestFieldSnap('move_source');
   }, [requestFieldSnap]);
 
@@ -350,22 +323,17 @@ export function QuickCountMoveLocationPanel() {
     <Stack gap='md' maw={640}>
       <Text c='dimmed' size='sm'>
         <Trans>
-          Scan or snap the source location label, then the destination. Review
-          the list before confirming — only items stored directly in the source
-          bin move (not sub-locations).
+          Scan the source location barcode or QR code, then the destination.
+          Review the list before confirming — only items stored directly in the
+          source bin move (not sub-locations).
         </Trans>
       </Text>
 
       {showScanner && (
-        <QuickCountSharedScanner
+        <QuickCountInlineBarcodeScanner
           processing={scanning}
           scanError={scanError}
-          placardClearKey={placardClearKey}
-          hasPart={false}
-          hasLocation={Boolean(sourcePk || destinationPk)}
-          hasOrder={false}
-          hasQty={false}
-          onPlacardResult={(res, target) => applyReadPlacardResult(res, target)}
+          sessionResetKey={scannerResetKey}
           onWedgeScan={handleWedgeScan}
         />
       )}
@@ -380,7 +348,7 @@ export function QuickCountMoveLocationPanel() {
               locationPk={sourcePk}
               locationFieldKey={sourceFieldKey}
               scanTarget='move_source'
-              scanButtonLabel={t`Scan source at top camera`}
+              scanButtonLabel={t`Scan source at barcode scanner`}
               onLocationResolved={applySourcePk}
               onLocationScanError={setSourceScanError}
             />
@@ -403,7 +371,7 @@ export function QuickCountMoveLocationPanel() {
               locationPk={destinationPk}
               locationFieldKey={destinationFieldKey}
               scanTarget='move_destination'
-              scanButtonLabel={t`Scan destination at top camera`}
+              scanButtonLabel={t`Scan destination at barcode scanner`}
               onLocationResolved={applyDestinationPk}
               onLocationScanError={setDestinationScanError}
             />
