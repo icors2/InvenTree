@@ -34,6 +34,7 @@
     },
     "scripts": {
         "dev": "vite",
+        "prebuild": "lingui compile --typescript",
         "build": "tsc && vite build --emptyOutDir",
         "lib": "tsc --p ./tsconfig.lib.json && vite --config vite.lib.config.ts build",
         "preview": "vite preview",
