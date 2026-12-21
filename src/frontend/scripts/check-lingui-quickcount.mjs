@@ -48,7 +48,7 @@ const requiredMsgids = [
   '1. Source location',
   '2. Destination location',
   '3. Confirm move',
-  'Scan or snap the source location label, then the destination. Review the list before confirming — only items stored directly in the source bin move (not sub-locations).',
+  'Scan the source location barcode or QR code, then the destination. Review the list before confirming — only items stored directly in the source bin move (not sub-locations).',
   'Source and destination must be different locations.',
   'This location has no in-stock items to move.',
   'The destination is a parent location and cannot hold stock directly.',
