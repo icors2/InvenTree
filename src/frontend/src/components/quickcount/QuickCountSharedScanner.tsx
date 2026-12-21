@@ -35,6 +35,7 @@ import {
 } from './QuickCountScannerContext';
 import { isAppleMobileDevice } from './quickCountCaptureEnv';
 import { preparePlacardUploadJpeg } from './quickCountPlacardImage';
+import { shouldKeepQuickCountCameraPreviewActive } from './quickCountCameraPreviewPolicy';
 import {
   type QuickCountPrimaryScanMethod,
   QUICK_COUNT_PRIMARY_SCAN_METHOD_KEY
@@ -84,6 +85,7 @@ type SnapState = {
 };
 
 export function QuickCountSharedScanner({
+  countTabActive = true,
   processing,
   scanError,
   placardClearKey,
@@ -103,6 +105,8 @@ export function QuickCountSharedScanner({
   onUnknownPartIpn,
   onPartFieldScanError
 }: Readonly<{
+  /** When false (e.g. user left the Count tab), placard camera tracks must release. */
+  countTabActive?: boolean;
   processing: boolean;
   scanError?: string;
   placardClearKey: number;
@@ -147,6 +151,18 @@ export function QuickCountSharedScanner({
     });
   const showNativeCameraOption = isAppleMobileDevice();
   const barcodeScanMode = primaryScanMethod === 'barcode';
+  const cameraPreviewActive =
+    countTabActive &&
+    shouldKeepQuickCountCameraPreviewActive(
+      primaryScanMethod,
+      placardCameraExpanded
+    );
+
+  useEffect(() => {
+    if (!countTabActive) {
+      cameraRef.current?.stopPreview();
+    }
+  }, [countTabActive]);
 
   useEffect(() => {
     snapStateRef.current = snap;
@@ -196,12 +212,6 @@ export function QuickCountSharedScanner({
     scanTarget,
     releaseSnapAssets
   ]);
-
-  useEffect(() => {
-    if (barcodeScanMode) {
-      cameraRef.current?.stopPreview();
-    }
-  }, [barcodeScanMode]);
 
   const expectForTarget = (
     target: QuickCountScanTarget
@@ -478,11 +488,12 @@ export function QuickCountSharedScanner({
     await retryCrop(norm);
   };
 
-  const cameraPrimaryUi = (
+  const cameraPrimaryUi = cameraPreviewActive ? (
     <>
       <QuickCountCameraPreview
         ref={cameraRef}
         resetKey={0}
+        autoStart={cameraPreviewActive}
         hidden={Boolean(snap)}
         onAvailabilityChange={setCameraAvailable}
         onPreviewReadyChange={setPreviewReady}
@@ -521,7 +532,7 @@ export function QuickCountSharedScanner({
         </>
       )}
     </>
-  );
+  ) : null;
 
   return (
     <div ref={scannerSectionRef}>
@@ -530,9 +541,14 @@ export function QuickCountSharedScanner({
           <SegmentedControl
             fullWidth
             value={primaryScanMethod}
-            onChange={(value) =>
-              setPrimaryScanMethod(value as QuickCountPrimaryScanMethod)
-            }
+            onChange={(value) => {
+              const next = value as QuickCountPrimaryScanMethod;
+              if (next === 'barcode') {
+                setPlacardCameraExpanded(false);
+                cameraRef.current?.stopPreview();
+              }
+              setPrimaryScanMethod(next);
+            }}
             data={[
               { label: t`Camera`, value: 'camera' },
               { label: t`Barcode / QR Scanner`, value: 'barcode' }
@@ -575,7 +591,7 @@ export function QuickCountSharedScanner({
                 )}
               </Button>
               <Collapse expanded={placardCameraExpanded}>
-                {cameraPrimaryUi}
+                {placardCameraExpanded ? cameraPrimaryUi : null}
               </Collapse>
             </Stack>
           )}

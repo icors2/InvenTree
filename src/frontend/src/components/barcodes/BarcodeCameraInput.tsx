@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import {
   ActionIcon,
+  Box,
   Container,
   Group,
   Select,
@@ -32,6 +33,7 @@ import {
 } from 'react';
 import Expand from '../items/Expand';
 import type { BarcodeInputProps } from './BarcodeInput';
+import { BARCODE_HTML5_READER_ELEMENT_ID } from './barcodeCameraInputReader';
 import { capturePlacardCameraFrame } from './placardFrameCapture';
 
 /*
@@ -209,7 +211,7 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
 
       if (!detector) {
         legacyScannerRef.current = new Html5Qrcode(
-          'reader',
+          BARCODE_HTML5_READER_ELEMENT_ID,
           placardScanMode
             ? {
                 formatsToSupport: PLACARD_BARCODE_FORMATS,
@@ -733,14 +735,28 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
             {!scanningEnabled && <div>{placeholder}</div>}
           </Container>
         ) : (
-          <Container
-            px={0}
-            id='reader'
-            w='100%'
-            mih={scanningEnabled ? '300px' : undefined}
-          >
-            {!scanningEnabled && placeholder}
-          </Container>
+          <Box pos='relative' w='100%'>
+            <Container
+              px={0}
+              id={BARCODE_HTML5_READER_ELEMENT_ID}
+              w='100%'
+              mih={scanningEnabled ? '300px' : undefined}
+            />
+            {!scanningEnabled && (
+              <Box
+                pos='absolute'
+                inset={0}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  pointerEvents: 'none'
+                }}
+              >
+                {placeholder}
+              </Box>
+            )}
+          </Box>
         )}
       </Stack>
     );

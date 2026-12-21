@@ -64,9 +64,11 @@ import { useUserState } from '../../states/UserState';
 const WEDGE_BURST_IDLE_MS = 500;
 
 function QuickCountWorkbench({
+  countTabActive,
   findHandoff,
   onFindHandoffApplied
 }: Readonly<{
+  countTabActive: boolean;
   findHandoff?: QuickCountFindHandoff | null;
   onFindHandoffApplied?: () => void;
 }>) {
@@ -766,6 +768,7 @@ function QuickCountWorkbench({
       )}
 
       <QuickCountSharedScanner
+        countTabActive={countTabActive}
         processing={scanning}
         scanError={scanError && !unknownPartIpn ? scanError : undefined}
         placardClearKey={placardClearKey}
@@ -1017,13 +1020,14 @@ export default function QuickCount() {
             </Tabs.Tab>
           </Tabs.List>
 
-          <Tabs.Panel value='count'>
+          <Tabs.Panel value='count' keepMounted={false}>
             <QuickCountWorkbench
+              countTabActive={activeTab === 'count'}
               findHandoff={findHandoff}
               onFindHandoffApplied={() => setFindHandoff(null)}
             />
           </Tabs.Panel>
-          <Tabs.Panel value='find'>
+          <Tabs.Panel value='find' keepMounted={false}>
             <QuickCountFindPanel
               onSelectRow={(handoff) => {
                 setFindHandoff(handoff);
@@ -1033,7 +1037,7 @@ export default function QuickCount() {
               }}
             />
           </Tabs.Panel>
-          <Tabs.Panel value='move'>
+          <Tabs.Panel value='move' keepMounted={false}>
             <QuickCountMoveLocationPanel />
           </Tabs.Panel>
         </Tabs>
