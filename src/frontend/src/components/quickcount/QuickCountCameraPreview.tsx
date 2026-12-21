@@ -1,4 +1,5 @@
-import { Box } from '@mantine/core';
+import { t } from '@lingui/core/macro';
+import { Box, Button, Stack, Text } from '@mantine/core';
 import {
   forwardRef,
   useCallback,
@@ -10,8 +11,8 @@ import {
 
 import {
   applyHighResVideoConstraints,
-  meetsMinCaptureResolution,
-  videoConstraintsForPlacardCapture
+  getPlacardCaptureMediaStream,
+  meetsMinCaptureResolution
 } from './quickCountCameraStream';
 import { preferPreviewCanvasSnap } from './quickCountCaptureEnv';
 import { PLACARD_UPLOAD_JPEG_QUALITY } from './quickCountPlacardImage';
@@ -23,6 +24,28 @@ import {
   squareCoverCaptureSide,
   waitForNextPresentedFrame
 } from './quickCountVideoFrame';
+
+function previewErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'name' in error) {
+    const name = String((error as { name: unknown }).name);
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return t`Camera access was blocked. Allow camera permission in your browser settings, then tap Retry.`;
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return t`No camera was found on this device. Connect a camera or use another input, then tap Retry.`;
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return t`The camera is in use by another app or could not start. Close other apps using the camera, then tap Retry.`;
+    }
+    if (
+      name === 'OverconstrainedError' ||
+      name === 'ConstraintNotSatisfiedError'
+    ) {
+      return t`This camera could not match the requested settings. Tap Retry to try again with basic video.`;
+    }
+  }
+  return t`Could not start the camera preview. Check permission and connection, then tap Retry.`;
+}
 
 async function configureVideoTrack(track: MediaStreamTrack): Promise<void> {
   const { width, height } = await applyHighResVideoConstraints(track);
@@ -110,7 +133,9 @@ export const QuickCountCameraPreview = forwardRef<
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const previewReadyRef = useRef(false);
+  const startInFlightRef = useRef<Promise<boolean> | null>(null);
   const [previewReady, setPreviewReady] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   const setReady = useCallback(
     (ready: boolean) => {
@@ -131,23 +156,26 @@ export const QuickCountCameraPreview = forwardRef<
     logSnapDebug('preview_stopped');
   }, [setReady]);
 
-  const startPreview = useCallback(async (): Promise<boolean> => {
+  const startPreviewBody = useCallback(async (): Promise<boolean> => {
     if (!videoRef.current) {
       return false;
     }
     const existing = liveTrack(streamRef.current);
     if (existing && streamRef.current) {
       const ok = await bindStreamToVideo(videoRef.current, streamRef.current);
+      if (ok) {
+        setPreviewError(null);
+      }
       onAvailabilityChange?.(true);
       setReady(ok);
       return ok;
     }
     stopPreview();
+    setPreviewError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraintsForPlacardCapture(),
-        audio: false
-      });
+      const stream = await getPlacardCaptureMediaStream((constraints) =>
+        navigator.mediaDevices.getUserMedia(constraints)
+      );
       streamRef.current = stream;
       const track = stream.getVideoTracks()[0];
       if (track) {
@@ -165,16 +193,37 @@ export const QuickCountCameraPreview = forwardRef<
           videoRef.current.videoHeight
         )
       });
-      onAvailabilityChange?.(true);
+      if (ok) {
+        setPreviewError(null);
+      } else {
+        setPreviewError(
+          t`Could not start the camera preview. Check permission and connection, then tap Retry.`
+        );
+      }
+      onAvailabilityChange?.(ok);
       setReady(ok);
       return ok;
     } catch (error) {
       logSnapDebug('preview_failed', { error: String(error) });
+      setPreviewError(previewErrorMessage(error));
       onAvailabilityChange?.(false);
       setReady(false);
       return false;
     }
   }, [onAvailabilityChange, setReady, stopPreview]);
+
+  const startPreview = useCallback(async (): Promise<boolean> => {
+    if (startInFlightRef.current) {
+      return startInFlightRef.current;
+    }
+    const promise = startPreviewBody();
+    startInFlightRef.current = promise;
+    try {
+      return await promise;
+    } finally {
+      startInFlightRef.current = null;
+    }
+  }, [startPreviewBody]);
 
   const resumeLivePreview = useCallback(async (): Promise<boolean> => {
     const video = videoRef.current;
@@ -200,17 +249,21 @@ export const QuickCountCameraPreview = forwardRef<
   }, [hidden, onAvailabilityChange, setReady, startPreview]);
 
   useEffect(() => {
-    if (autoStart) {
-      void startPreview();
+    if (!autoStart) {
+      return () => stopPreview();
     }
+    void startPreview();
     return () => stopPreview();
-  }, [autoStart, startPreview, stopPreview, resetKey]);
+  }, [autoStart, resetKey, startPreview, stopPreview]);
 
+  const wasHiddenRef = useRef(hidden);
   useEffect(() => {
-    if (!hidden) {
+    const wasHidden = wasHiddenRef.current;
+    wasHiddenRef.current = hidden;
+    if (wasHidden && !hidden && autoStart) {
       void resumeLivePreview();
     }
-  }, [hidden, resumeLivePreview]);
+  }, [autoStart, hidden, resumeLivePreview]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -348,6 +401,32 @@ export const QuickCountCameraPreview = forwardRef<
           background: 'var(--mantine-color-dark-8)'
         }}
       />
+      {!previewReady && previewError && !hidden ? (
+        <Stack
+          align='center'
+          justify='center'
+          gap='sm'
+          p='md'
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'color-mix(in srgb, var(--mantine-color-dark-8) 88%, transparent)',
+            textAlign: 'center'
+          }}
+        >
+          <Text size='sm' c='dimmed'>
+            {previewError}
+          </Text>
+          <Button
+            type='button'
+            size='sm'
+            variant='light'
+            onClick={() => void startPreview()}
+          >
+            {t`Retry`}
+          </Button>
+        </Stack>
+      ) : null}
     </Box>
   );
 });
