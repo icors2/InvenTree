@@ -84,7 +84,7 @@ msgstr "Löschen"
 #: src/components/items/ActionDropdown.tsx:284
 #: src/components/items/ActionDropdown.tsx:285
 #: src/components/modals/ReauthenticateModal.tsx:140
-#: src/components/quickcount/QuickCountSharedScanner.tsx:592
+#: src/components/quickcount/QuickCountSharedScanner.tsx:598
 #: src/components/tables/FilterSelectDrawer.tsx:679
 #: src/components/tables/FilterSelectDrawer.tsx:731
 #: src/contexts/ThemeContext.tsx:57
@@ -697,7 +697,7 @@ msgstr ""
 #: src/components/nav/NavigationTree.tsx:441
 #: src/components/nav/NotificationDrawer.tsx:259
 #: src/components/nav/SearchDrawer.tsx:612
-#: src/components/quickcount/QuickCountSharedScanner.tsx:643
+#: src/components/quickcount/QuickCountSharedScanner.tsx:649
 #: src/components/settings/SettingList.tsx:158
 #: src/components/tables/InvenTreeTableHeader.tsx:203
 #: src/components/wizards/ImportPartWizard.tsx:574
@@ -805,42 +805,43 @@ msgstr "Prozess erfolgreich abgeschlossen"
 #~ msgid "Title"
 #~ msgstr "Title"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:399
-#: src/components/barcodes/BarcodeCameraInput.tsx:518
+#: src/components/barcodes/BarcodeCameraInput.tsx:437
+#: src/components/barcodes/BarcodeCameraInput.tsx:583
 msgid "Error while scanning"
 msgstr "Fehler beim Scannen"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:469
+#: src/components/barcodes/BarcodeCameraInput.tsx:507
 msgid "Flashlight"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:470
+#: src/components/barcodes/BarcodeCameraInput.tsx:508
 msgid "Flashlight control is not supported on this device"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:536
+#: src/components/barcodes/BarcodeCameraInput.tsx:609
+#: src/components/barcodes/BarcodeCameraInput.tsx:619
 msgid "Error while stopping"
 msgstr "Fehler beim Anhalten"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:587
+#: src/components/barcodes/BarcodeCameraInput.tsx:665
 msgid "Start scanning by selecting a camera and pressing the play button."
 msgstr "Starte den Scan, indem du eine Kamera auswählst und die Wiedergabetaste drückst."
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:605
-#: src/components/barcodes/BarcodeCameraInput.tsx:612
+#: src/components/barcodes/BarcodeCameraInput.tsx:683
+#: src/components/barcodes/BarcodeCameraInput.tsx:690
 msgid "Turn off flashlight"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:605
-#: src/components/barcodes/BarcodeCameraInput.tsx:612
+#: src/components/barcodes/BarcodeCameraInput.tsx:683
+#: src/components/barcodes/BarcodeCameraInput.tsx:690
 msgid "Turn on flashlight"
 msgstr ""
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:624
+#: src/components/barcodes/BarcodeCameraInput.tsx:702
 msgid "Stop scanning"
 msgstr "Scan stoppen"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:634
+#: src/components/barcodes/BarcodeCameraInput.tsx:712
 msgid "Start scanning"
 msgstr "Scan starten"
 
@@ -852,8 +853,8 @@ msgstr "Barcode"
 
 #: src/components/barcodes/BarcodeInput.tsx:67
 #: src/components/barcodes/BarcodeKeyboardInput.tsx:18
-#: src/components/quickcount/QuickCountSharedScanner.tsx:553
-#: src/components/quickcount/QuickCountSharedScanner.tsx:652
+#: src/components/quickcount/QuickCountSharedScanner.tsx:559
+#: src/components/quickcount/QuickCountSharedScanner.tsx:658
 #: src/defaults/actions.tsx:173
 msgid "Scan"
 msgstr "Scannen"
@@ -3901,6 +3902,31 @@ msgstr ""
 msgid "Shipment"
 msgstr "Sendung"
 
+#: src/components/quickcount/QuickCountCameraPreview.tsx:32
+msgid "Camera access was blocked. Allow camera permission in your browser settings, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:35
+msgid "No camera was found on this device. Connect a camera or use another input, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:38
+msgid "The camera is in use by another app or could not start. Close other apps using the camera, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:44
+msgid "This camera could not match the requested settings. Tap Retry to try again with basic video."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:47
+#: src/components/quickcount/QuickCountCameraPreview.tsx:200
+msgid "Could not start the camera preview. Check permission and connection, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:426
+msgid "Retry"
+msgstr ""
+
 #: src/components/quickcount/QuickCountFindPanel.tsx:44
 msgid "No matching parts found for this search."
 msgstr ""
@@ -4407,93 +4433,93 @@ msgstr ""
 #~ msgid "Live preview only — tap Snap when the placard is in focus."
 #~ msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:339
+#: src/components/quickcount/QuickCountSharedScanner.tsx:345
 msgid "Camera not ready"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:340
+#: src/components/quickcount/QuickCountSharedScanner.tsx:346
 msgid "Allow camera access or try again. The preview timed out."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:358
+#: src/components/quickcount/QuickCountSharedScanner.tsx:364
 msgid "In-page camera snap failed"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:360
+#: src/components/quickcount/QuickCountSharedScanner.tsx:366
 msgid "Use “Use iPad camera app” below if the live preview will not capture."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:361
+#: src/components/quickcount/QuickCountSharedScanner.tsx:367
 msgid "Check camera permission and try again."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:376
+#: src/components/quickcount/QuickCountSharedScanner.tsx:382
 msgid "Camera timed out"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:377
+#: src/components/quickcount/QuickCountSharedScanner.tsx:383
 msgid "Snap took too long. Cancel field scan or try again."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:406
+#: src/components/quickcount/QuickCountSharedScanner.tsx:412
 msgid "Snap placard"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:408
+#: src/components/quickcount/QuickCountSharedScanner.tsx:414
 msgid "Snap location"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:410
+#: src/components/quickcount/QuickCountSharedScanner.tsx:416
 msgid "Snap MO/SO"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:411
+#: src/components/quickcount/QuickCountSharedScanner.tsx:417
 msgid "Snap for quantity"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:417
+#: src/components/quickcount/QuickCountSharedScanner.tsx:423
 msgid "Scan part IPN with the barcode scanner above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:419
+#: src/components/quickcount/QuickCountSharedScanner.tsx:425
 msgid "Scan MO/SO with the barcode scanner above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:421
+#: src/components/quickcount/QuickCountSharedScanner.tsx:427
 msgid "Scan quantity barcode or snap placard (expand photo snap below)"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:422
+#: src/components/quickcount/QuickCountSharedScanner.tsx:428
 msgid "Scan location with the barcode scanner above"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:506
+#: src/components/quickcount/QuickCountSharedScanner.tsx:512
 msgid "Use iPad camera app"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:510
+#: src/components/quickcount/QuickCountSharedScanner.tsx:516
 msgid "Snap uses the live preview above. The iPad camera app is optional and opens only from the button below it."
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:531
 #: src/components/quickcount/QuickCountSharedScanner.tsx:537
+#: src/components/quickcount/QuickCountSharedScanner.tsx:543
 msgid "Camera"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:532
-#: src/components/quickcount/QuickCountSharedScanner.tsx:537
+#: src/components/quickcount/QuickCountSharedScanner.tsx:538
+#: src/components/quickcount/QuickCountSharedScanner.tsx:543
 msgid "Barcode / QR Scanner"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:566
+#: src/components/quickcount/QuickCountSharedScanner.tsx:572
 msgid "Hide placard photo snap"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:568
+#: src/components/quickcount/QuickCountSharedScanner.tsx:574
 msgid "Snap placard photo instead"
 msgstr ""
 
-#: src/components/quickcount/QuickCountSharedScanner.tsx:660
+#: src/components/quickcount/QuickCountSharedScanner.tsx:666
 msgid "Scan structured placard QR codes or standard barcodes with the live scanner above, or use a handheld wedge scanner in the input field."
 msgstr ""
 

@@ -130,6 +130,7 @@ export function QuickCountSharedScanner({
     useQuickCountScanner();
 
   const cameraRef = useRef<QuickCountCameraHandle>(null);
+  const skipInitialPlacardResumeRef = useRef(true);
   const fileRef = useRef<HTMLInputElement>(null);
   const filePromiseRef = useRef<((blob: Blob | null) => void) | null>(null);
   const filePickerTimerRef = useRef<number | null>(null);
@@ -176,11 +177,16 @@ export function QuickCountSharedScanner({
 
   useEffect(() => {
     if (scanTarget !== 'placard') {
+      skipInitialPlacardResumeRef.current = true;
       releaseSnapAssets();
       return;
     }
     if (barcodeScanMode && !placardCameraExpanded) {
       cameraRef.current?.stopPreview();
+      return;
+    }
+    if (skipInitialPlacardResumeRef.current) {
+      skipInitialPlacardResumeRef.current = false;
       return;
     }
     void cameraRef.current?.resumeLivePreview();

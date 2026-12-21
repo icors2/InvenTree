@@ -46,7 +46,7 @@
         "test:shop-floor-barcode": "npx --yes tsx scripts/shopFloorBarcode.test.mjs",
         "test:quickcount-videoframe": "node scripts/quickCountVideoFrame.test.mjs",
         "test:quickcount-snap-repro": "node scripts/quickCountSnapRepro.mjs",
-        "test:quickcount-camera-stream": "node scripts/quickCountCameraStream.test.mjs",
+        "test:quickcount-camera-stream": "npx --yes tsx scripts/quickCountCameraStream.test.mjs",
         "test:quickcount-placard-upload": "node scripts/quickCountPlacardUpload.test.mjs",
         "test:quickcount-snap-client-meta": "node scripts/quickCountSnapClientMeta.test.mjs"
     },
