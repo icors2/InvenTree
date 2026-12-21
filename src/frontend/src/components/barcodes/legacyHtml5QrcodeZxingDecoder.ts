@@ -1,5 +1,6 @@
 import { Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { ZXingHtml5QrcodeDecoder } from 'html5-qrcode/esm/zxing-html5-qrcode-decoder.js';
+import * as ZXing from 'html5-qrcode/third_party/zxing-js.umd';
 
 const noopLogger = {
   log() {},
@@ -23,9 +24,15 @@ function flipCanvasHorizontal(source: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 export function createLegacyZxingDecoder(
-  formats: Html5QrcodeSupportedFormats[]
+  formats: Html5QrcodeSupportedFormats[],
+  tryHarder = false
 ): ZXingHtml5QrcodeDecoder {
-  return new ZXingHtml5QrcodeDecoder(formats, false, noopLogger);
+  const decoder = new ZXingHtml5QrcodeDecoder(formats, false, noopLogger);
+  const internal = decoder as unknown as {
+    hints?: Map<unknown, unknown>;
+  };
+  internal.hints?.set(ZXing.DecodeHintType.TRY_HARDER, tryHarder);
+  return decoder;
 }
 
 export async function decodeCanvasWithOptionalFlip(

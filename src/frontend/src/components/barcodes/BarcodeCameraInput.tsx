@@ -32,13 +32,18 @@ import {
 } from 'react';
 import Expand from '../items/Expand';
 import type { BarcodeInputProps } from './BarcodeInput';
-import { BARCODE_HTML5_READER_ELEMENT_ID } from './barcodeCameraInputReader';
 import {
+  BARCODE_HTML5_READER_ELEMENT_ID,
+  hideHtml5QrcodeScannerPausedOverlay
+} from './barcodeCameraInputReader';
+import {
+  captureVideoFullFrameAtNativeResolution,
   computeLegacyQrBoxDimensions,
   computeLegacyShadedQrRegion,
   captureVideoRegionAtNativeResolution,
   legacyFormatsForMode,
-  legacyFullResIntervalMs
+  legacyFullResIntervalMs,
+  shouldRunLegacyFullFrameFallback
 } from './legacyHtml5QrcodeFullResScan';
 import {
   createLegacyZxingDecoder,
@@ -188,6 +193,10 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
     const legacyDecoderRef = useRef<ReturnType<
       typeof createLegacyZxingDecoder
     > | null>(null);
+    const legacyTryHarderDecoderRef = useRef<ReturnType<
+      typeof createLegacyZxingDecoder
+    > | null>(null);
+    const legacyDetectTickRef = useRef(0);
     const placardScanModeRef = useRef(placardScanMode);
     const analysisActiveRef = useRef(analysisActive);
 
@@ -224,7 +233,11 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
 
       if (!detector) {
         const legacyFormats = legacyFormatsForMode(placardScanMode);
-        legacyDecoderRef.current = createLegacyZxingDecoder(legacyFormats);
+        legacyDecoderRef.current = createLegacyZxingDecoder(legacyFormats, false);
+        legacyTryHarderDecoderRef.current = createLegacyZxingDecoder(
+          legacyFormats,
+          true
+        );
         legacyScannerRef.current = new Html5Qrcode(
           BARCODE_HTML5_READER_ELEMENT_ID,
           {
@@ -532,6 +545,7 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
         window.clearInterval(legacyDetectTimerRef.current);
         legacyDetectTimerRef.current = null;
       }
+      legacyDetectTickRef.current = 0;
     }
 
     function startLegacyFullResDetectLoop() {
@@ -546,10 +560,15 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
         return;
       }
       const decoder = legacyDecoderRef.current;
+      const tryHarderDecoder = legacyTryHarderDecoderRef.current;
       const video = findPlacardCameraVideo(null);
       if (!decoder || !video) {
         return;
       }
+
+      legacyDetectTickRef.current += 1;
+      const tick = legacyDetectTickRef.current;
+      const useFullFrame = shouldRunLegacyFullFrameFallback(tick);
 
       const viewfinderWidth = video.clientWidth;
       const viewfinderHeight = video.clientHeight;
@@ -558,17 +577,26 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
       }
 
       const placardMode = placardScanModeRef.current;
-      const qrDimensions = computeLegacyQrBoxDimensions(
-        viewfinderWidth,
-        viewfinderHeight,
-        placardMode
-      );
-      const regionCss = computeLegacyShadedQrRegion(
-        viewfinderWidth,
-        viewfinderHeight,
-        qrDimensions
-      );
-      const canvas = captureVideoRegionAtNativeResolution(video, regionCss);
+      let canvas: HTMLCanvasElement | null;
+      let activeDecoder = decoder;
+
+      if (useFullFrame) {
+        canvas = captureVideoFullFrameAtNativeResolution(video);
+        activeDecoder = tryHarderDecoder ?? decoder;
+      } else {
+        const qrDimensions = computeLegacyQrBoxDimensions(
+          viewfinderWidth,
+          viewfinderHeight,
+          placardMode
+        );
+        const regionCss = computeLegacyShadedQrRegion(
+          viewfinderWidth,
+          viewfinderHeight,
+          qrDimensions
+        );
+        canvas = captureVideoRegionAtNativeResolution(video, regionCss);
+      }
+
       if (!canvas) {
         return;
       }
@@ -576,7 +604,7 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
       legacyDetectingRef.current = true;
       try {
         const decodedText = await decodeCanvasWithOptionalFlip(
-          decoder,
+          activeDecoder,
           canvas,
           false
         );
@@ -639,9 +667,11 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
             // Keep the preview stream active but skip html5-qrcode's downsampled
             // decode loop (see legacyHtml5QrcodeFullResScan.ts).
             scanner.pause(false);
+            hideHtml5QrcodeScannerPausedOverlay();
           } catch {
             // Scanner may already be paused; full-res loop is still started.
           }
+          hideHtml5QrcodeScannerPausedOverlay();
           startLegacyFullResDetectLoop();
           schedulePlacardOcrCapture();
           onCameraAvailabilityChange?.(true);

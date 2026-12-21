@@ -147,3 +147,28 @@ export function legacyFullResIntervalMs(placardScanMode: boolean): number {
     : LEGACY_FULL_RES_FPS_DEFAULT;
   return Math.max(1, Math.round(1000 / fps));
 }
+
+/** Run a full-frame fallback decode every N ticks (1-based counter). */
+export const LEGACY_FULL_RES_FULL_FRAME_EVERY = 3;
+
+export function shouldRunLegacyFullFrameFallback(tick: number): boolean {
+  return tick > 0 && tick % LEGACY_FULL_RES_FULL_FRAME_EVERY === 0;
+}
+
+/** Capture the full video frame at native camera resolution. */
+export function captureVideoFullFrameAtNativeResolution(
+  video: HTMLVideoElement
+): HTMLCanvasElement | null {
+  if (!video.videoWidth || !video.videoHeight) {
+    return null;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) {
+    return null;
+  }
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}

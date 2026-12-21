@@ -293,7 +293,9 @@ function QuickCountWorkbench({
     setUnknownPartIpn,
     focusQuantity,
     applyPlacardQrMeta,
-    applyQuantityFromScan
+    applyQuantityFromScan,
+    hasPart: () => Boolean(part),
+    canAutofillQty: () => !userEditedQty && quantity === 1
   });
 
   const runRouteBatch = useCallback(
