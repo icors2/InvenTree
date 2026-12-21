@@ -26,6 +26,8 @@ from plugin.builtin.barcodes.placard_qr import (
     looks_like_structured_placard_qr,
     parse_structured_placard_qr,
 )
+from plugin import registry
+from plugin.builtin.barcodes.mo_lookup_db import enrich_placard_payload_with_mo_lookup
 from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
     DEFAULT_ORDER_REF_REGEX,
     match_part_by_ipn,
@@ -333,5 +335,8 @@ def read_placard_still(
                 payload['order_ref_source'] = header.get('order_ref_source', 'text')
             elif header.get('order_ref_text_hint'):
                 payload['order_ref_text_hint'] = header['order_ref_text_hint']
+
+    plugin = registry.get_plugin('shopfloorbarcode')
+    enrich_placard_payload_with_mo_lookup(payload, user, plugin, expect=expect)
 
     return payload

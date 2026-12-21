@@ -47,6 +47,10 @@ from stock.quick_count_service import (
     quick_count_add,
     quick_count_subtract,
 )
+from plugin.builtin.barcodes.mo_lookup_db import (
+    enrich_scan_payload_with_mo_lookup,
+    lookup_mo_for_plugin,
+)
 from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
     DEFAULT_ORDER_REF_REGEX,
     match_part_by_ipn,
@@ -555,6 +559,16 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
             ),
             'default': '',
         },
+        'MO_LOOKUP_DB_PATH': {
+            'name': _('MO lookup SQLite database path'),
+            'description': _(
+                'Optional read-only SQLite file for manufacturing-order '
+                'lookups (part IPN and quantity autofill). Disabled when '
+                'empty. The INVENTREE_MO_LOOKUP_DB_PATH environment variable '
+                'overrides this setting when set.'
+            ),
+            'default': '',
+        },
         'SNAP_DEBUG_MAX_ENTRIES': {
             'name': _('Snap debug retention'),
             'description': _(
@@ -618,11 +632,13 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
 
         if matches_order_ref(data, order_regex):
             order_ref = normalize_barcode(data).upper()
-            return {
+            payload = {
                 'order_ref': order_ref,
                 'match_type': 'order_ref',
                 'success': _('Recognized order reference barcode'),
             }
+            enrich_scan_payload_with_mo_lookup(payload, order_ref, user, self)
+            return payload
 
         location, location_error = resolve_stock_location_by_name(data)
 
@@ -639,6 +655,17 @@ class ShopFloorBarcodePlugin(BarcodeMixin, SettingsMixin, UrlsMixin, InvenTreePl
                 label: location.format_matched_response(user=user),
                 'success': _('Found matching stock location'),
             }
+
+        db_row = lookup_mo_for_plugin(data, self)
+        if db_row is not None:
+            order_ref = normalize_barcode(data).upper()
+            payload = {
+                'order_ref': order_ref,
+                'match_type': 'order_ref',
+                'success': _('Recognized order reference barcode'),
+            }
+            enrich_scan_payload_with_mo_lookup(payload, order_ref, user, self)
+            return payload
 
         try:
             unmatched_ipn = validate_pending_part_ipn(data)

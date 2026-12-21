@@ -7,11 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { Html5QrcodeSupportedFormats } from 'html5-qrcode';
 
 import {
+  LEGACY_FULL_RES_FULL_FRAME_EVERY,
   PLACARD_BARCODE_FORMATS,
+  captureVideoFullFrameAtNativeResolution,
   computeLegacyQrBoxDimensions,
   computeLegacyShadedQrRegion,
   mapCssQrRegionToVideoPixels,
-  legacyFullResIntervalMs
+  legacyFullResIntervalMs,
+  shouldRunLegacyFullFrameFallback
 } from '../src/components/barcodes/legacyHtml5QrcodeFullResScan.ts';
 
 const requiredRetail = [
@@ -67,5 +70,25 @@ assert.match(
   /scanner\.pause\(false\)/,
   'built-in html5-qrcode decode must be paused while preview keeps running'
 );
+assert.match(
+  cameraInputSource,
+  /hideHtml5QrcodeScannerPausedOverlay/,
+  'legacy scanner must hide the misleading paused banner after pause(false)'
+);
+assert.match(
+  cameraInputSource,
+  /shouldRunLegacyFullFrameFallback/,
+  'legacy full-res loop must include periodic full-frame fallback decode'
+);
+assert.match(
+  cameraInputSource,
+  /legacyTryHarderDecoderRef/,
+  'full-frame fallback must use TRY_HARDER decoder'
+);
+
+assert.equal(LEGACY_FULL_RES_FULL_FRAME_EVERY, 3);
+assert.equal(shouldRunLegacyFullFrameFallback(3), true);
+assert.equal(shouldRunLegacyFullFrameFallback(2), false);
+assert.equal(captureVideoFullFrameAtNativeResolution({ videoWidth: 0 }), null);
 
 console.log('legacyHtml5QrcodeFullResScan.test.mjs: OK');
