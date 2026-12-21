@@ -42,13 +42,16 @@
         "compile": "lingui compile --typescript",
         "check-quickcount-i18n": "node scripts/check-lingui-quickcount.mjs",
         "test:quickcount-payload": "node scripts/quickCountApiPayload.test.mjs",
-        "test:quickcount-placard-entry": "node --experimental-strip-types scripts/quickCountPlacardEntry.test.mjs",
+        "test:quickcount-placard-entry": "npx --yes tsx scripts/quickCountPlacardEntry.test.mjs",
         "test:shop-floor-barcode": "npx --yes tsx scripts/shopFloorBarcode.test.mjs",
         "test:quickcount-videoframe": "node scripts/quickCountVideoFrame.test.mjs",
         "test:quickcount-snap-repro": "node scripts/quickCountSnapRepro.mjs",
         "test:quickcount-camera-stream": "npx --yes tsx scripts/quickCountCameraStream.test.mjs",
         "test:quickcount-placard-upload": "node scripts/quickCountPlacardUpload.test.mjs",
-        "test:quickcount-snap-client-meta": "node scripts/quickCountSnapClientMeta.test.mjs"
+        "test:quickcount-snap-client-meta": "node scripts/quickCountSnapClientMeta.test.mjs",
+        "test:barcode-camera-input-reader": "npx --yes tsx scripts/barcodeCameraInputReader.test.mjs",
+        "test:quickcount-camera-preview-policy": "npx --yes tsx scripts/quickCountCameraPreviewPolicy.test.mjs",
+        "test": "npm run test:quickcount-payload && npm run test:quickcount-placard-entry && npm run test:shop-floor-barcode && npm run test:quickcount-videoframe && npm run test:quickcount-camera-stream && npm run test:quickcount-placard-upload && npm run test:quickcount-snap-client-meta && npm run test:barcode-camera-input-reader && npm run test:quickcount-camera-preview-policy"
     },
     "dependencies": {
         "@codemirror/autocomplete": "^6.20.1",
