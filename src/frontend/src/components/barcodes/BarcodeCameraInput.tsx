@@ -22,7 +22,6 @@ import {
   type CameraDevice,
   Html5Qrcode,
   Html5QrcodeScannerState,
-  Html5QrcodeSupportedFormats
 } from 'html5-qrcode';
 import {
   forwardRef,
@@ -34,7 +33,18 @@ import {
 import Expand from '../items/Expand';
 import type { BarcodeInputProps } from './BarcodeInput';
 import { BARCODE_HTML5_READER_ELEMENT_ID } from './barcodeCameraInputReader';
-import { capturePlacardCameraFrame } from './placardFrameCapture';
+import {
+  computeLegacyQrBoxDimensions,
+  computeLegacyShadedQrRegion,
+  captureVideoRegionAtNativeResolution,
+  legacyFormatsForMode,
+  legacyFullResIntervalMs
+} from './legacyHtml5QrcodeFullResScan';
+import {
+  createLegacyZxingDecoder,
+  decodeCanvasWithOptionalFlip
+} from './legacyHtml5QrcodeZxingDecoder';
+import { capturePlacardCameraFrame, findPlacardCameraVideo } from './placardFrameCapture';
 
 /*
  * Native browser barcode detection (Shape Detection API).
@@ -105,18 +115,6 @@ async function stopLegacyScannerSafely(
   }
 }
 
-const PLACARD_BARCODE_FORMATS = [
-  Html5QrcodeSupportedFormats.CODE_128,
-  Html5QrcodeSupportedFormats.CODE_39,
-  Html5QrcodeSupportedFormats.CODE_93,
-  Html5QrcodeSupportedFormats.ITF,
-  Html5QrcodeSupportedFormats.CODABAR,
-  Html5QrcodeSupportedFormats.QR_CODE,
-  Html5QrcodeSupportedFormats.DATA_MATRIX,
-  Html5QrcodeSupportedFormats.PDF_417,
-  Html5QrcodeSupportedFormats.AZTEC
-];
-
 function getNativeDetector(): NativeBarcodeDetector | null {
   try {
     if (typeof window === 'undefined' || !('BarcodeDetector' in window)) {
@@ -185,6 +183,21 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
     const autoStartAttemptedRef = useRef(false);
     const componentMountedRef = useRef(true);
     const legacyStartInFlightRef = useRef(false);
+    const legacyDetectTimerRef = useRef<number | null>(null);
+    const legacyDetectingRef = useRef(false);
+    const legacyDecoderRef = useRef<ReturnType<
+      typeof createLegacyZxingDecoder
+    > | null>(null);
+    const placardScanModeRef = useRef(placardScanMode);
+    const analysisActiveRef = useRef(analysisActive);
+
+    useEffect(() => {
+      placardScanModeRef.current = placardScanMode;
+    }, [placardScanMode]);
+
+    useEffect(() => {
+      analysisActiveRef.current = analysisActive;
+    }, [analysisActive]);
 
     useImperativeHandle(
       ref,
@@ -210,14 +223,15 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
       setUseNative(detector !== null);
 
       if (!detector) {
+        const legacyFormats = legacyFormatsForMode(placardScanMode);
+        legacyDecoderRef.current = createLegacyZxingDecoder(legacyFormats);
         legacyScannerRef.current = new Html5Qrcode(
           BARCODE_HTML5_READER_ELEMENT_ID,
-          placardScanMode
-            ? {
-                formatsToSupport: PLACARD_BARCODE_FORMATS,
-                verbose: false
-              }
-            : undefined
+          {
+            formatsToSupport: legacyFormats,
+            useBarCodeDetectorIfSupported: false,
+            verbose: false
+          }
         );
       }
 
@@ -312,6 +326,9 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
         if (detectTimerRef.current !== null) {
           window.clearInterval(detectTimerRef.current);
         }
+        if (legacyDetectTimerRef.current !== null) {
+          window.clearInterval(legacyDetectTimerRef.current);
+        }
         streamRef.current?.getTracks().forEach((track) => track.stop());
         void stopLegacyScannerSafely(legacyScannerRef.current);
       };
@@ -391,11 +408,6 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
       }
       lastValueRef.current = value;
       onScan?.(value);
-    }
-
-    // Common result handling with optional placard accumulation window
-    function handleScanResult(value: string) {
-      ingestScanValue(value);
     }
 
     // --- Native (BarcodeDetector) path ---
@@ -515,6 +527,67 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
 
     // --- Legacy (html5-qrcode) fallback path ---
 
+    function stopLegacyFullResDetectLoop() {
+      if (legacyDetectTimerRef.current !== null) {
+        window.clearInterval(legacyDetectTimerRef.current);
+        legacyDetectTimerRef.current = null;
+      }
+    }
+
+    function startLegacyFullResDetectLoop() {
+      stopLegacyFullResDetectLoop();
+      legacyDetectTimerRef.current = window.setInterval(() => {
+        void legacyDetectOnce();
+      }, legacyFullResIntervalMs(placardScanModeRef.current));
+    }
+
+    async function legacyDetectOnce() {
+      if (!analysisActiveRef.current || legacyDetectingRef.current) {
+        return;
+      }
+      const decoder = legacyDecoderRef.current;
+      const video = findPlacardCameraVideo(null);
+      if (!decoder || !video) {
+        return;
+      }
+
+      const viewfinderWidth = video.clientWidth;
+      const viewfinderHeight = video.clientHeight;
+      if (!viewfinderWidth || !viewfinderHeight) {
+        return;
+      }
+
+      const placardMode = placardScanModeRef.current;
+      const qrDimensions = computeLegacyQrBoxDimensions(
+        viewfinderWidth,
+        viewfinderHeight,
+        placardMode
+      );
+      const regionCss = computeLegacyShadedQrRegion(
+        viewfinderWidth,
+        viewfinderHeight,
+        qrDimensions
+      );
+      const canvas = captureVideoRegionAtNativeResolution(video, regionCss);
+      if (!canvas) {
+        return;
+      }
+
+      legacyDetectingRef.current = true;
+      try {
+        const decodedText = await decodeCanvasWithOptionalFlip(
+          decoder,
+          canvas,
+          false
+        );
+        if (decodedText) {
+          ingestScanValue(decodedText);
+        }
+      } finally {
+        legacyDetectingRef.current = false;
+      }
+    }
+
     function startLegacyScanning(device?: CameraDevice) {
       const target = device ?? camId;
       const scanner = legacyScannerRef.current;
@@ -541,17 +614,9 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
               : { width: 250, height: 250 },
             aspectRatio: placardScanMode ? 1.777778 : 1.0
           },
-          (decodedText) => {
-            if (!analysisActive) {
-              return;
-            }
-            if (collectWindowMs > 0) {
-              ingestScanValue(decodedText);
-              return;
-            }
-            scanner.pause();
-            handleScanResult(decodedText);
-            scanner.resume();
+          () => {
+            // Full-resolution decode runs in legacyDetectOnce(); ignore the
+            // downsampled canvas results from html5-qrcode's built-in loop.
           },
           (errorMessage) => {
             if (
@@ -570,6 +635,14 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
           }
           setScanningEnabled(true);
           placardOcrAttemptsRef.current = 0;
+          try {
+            // Keep the preview stream active but skip html5-qrcode's downsampled
+            // decode loop (see legacyHtml5QrcodeFullResScan.ts).
+            scanner.pause(false);
+          } catch {
+            // Scanner may already be paused; full-res loop is still started.
+          }
+          startLegacyFullResDetectLoop();
           schedulePlacardOcrCapture();
           onCameraAvailabilityChange?.(true);
         })
@@ -593,6 +666,7 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
     function stopLegacyScanning() {
       const scanner = legacyScannerRef.current;
       legacyStartInFlightRef.current = false;
+      stopLegacyFullResDetectLoop();
       setScanningEnabled(false);
       if (placardOcrStartTimerRef.current !== null) {
         window.clearTimeout(placardOcrStartTimerRef.current);
