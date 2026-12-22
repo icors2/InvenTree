@@ -54,7 +54,8 @@
         "test:quickcount-scan-router": "npx --yes tsx scripts/quickCountScanRouterLogic.test.mjs",
         "test:quickcount-camera-preview-policy": "npx --yes tsx scripts/quickCountCameraPreviewPolicy.test.mjs",
         "test:quickcount-move-location-scanner": "node scripts/quickCountMoveLocationScanner.test.mjs",
-        "test": "npm run test:quickcount-payload && npm run test:quickcount-placard-entry && npm run test:shop-floor-barcode && npm run test:quickcount-videoframe && npm run test:quickcount-camera-stream && npm run test:quickcount-placard-upload && npm run test:quickcount-snap-client-meta && npm run test:barcode-camera-input-reader && npm run test:legacy-html5-qrcode-full-res-scan && npm run test:quickcount-scan-router && npm run test:quickcount-camera-preview-policy && npm run test:quickcount-move-location-scanner"
+        "test:quickcount-validate-form": "npx --yes tsx scripts/quickCountValidateForm.test.mjs",
+        "test": "npm run test:quickcount-payload && npm run test:quickcount-placard-entry && npm run test:shop-floor-barcode && npm run test:quickcount-videoframe && npm run test:quickcount-camera-stream && npm run test:quickcount-placard-upload && npm run test:quickcount-snap-client-meta && npm run test:barcode-camera-input-reader && npm run test:legacy-html5-qrcode-full-res-scan && npm run test:quickcount-scan-router && npm run test:quickcount-camera-preview-policy && npm run test:quickcount-move-location-scanner && npm run test:quickcount-validate-form"
     },
     "dependencies": {
         "@codemirror/autocomplete": "^6.20.1",

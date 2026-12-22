@@ -6,7 +6,9 @@ test('Quick Count - Page', async ({ browser }) => {
 
   await page.goto('/stock/quick-count/');
   await page.getByRole('heading', { name: 'Quick Count' }).waitFor();
-  await page.getByText('Snap a photo of each placard').waitFor();
+  await page
+    .getByText('For initial counts without placards', { exact: false })
+    .waitFor();
   await page.getByRole('tab', { name: 'Find' }).click();
   await page
     .getByText(

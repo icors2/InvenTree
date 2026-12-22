@@ -22,6 +22,7 @@ import {
   QuickCountFindPanel
 } from '../../components/quickcount/QuickCountFindPanel';
 import { QuickCountLocationField } from '../../components/quickcount/QuickCountLocationField';
+import { QuickCountManualPartField } from '../../components/quickcount/QuickCountManualPartField';
 import { QuickCountMoveLocationPanel } from '../../components/quickcount/QuickCountMoveLocationPanel';
 import { QuickCountOrderRefField } from '../../components/quickcount/QuickCountOrderRefField';
 import { QuickCountPendingPartsAdminHint } from '../../components/quickcount/QuickCountPendingPartsAdminHint';
@@ -39,6 +40,11 @@ import {
   type PlacardEntryField,
   missingPlacardFields
 } from '../../components/quickcount/quickCountPlacardEntry';
+import {
+  quickCountCanCommit,
+  quickCountCanCommitSubtract,
+  quickCountValidateForm
+} from '../../components/quickcount/quickCountValidateForm';
 import { showApiErrorMessage } from '../../functions/notifications';
 import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
@@ -115,6 +121,9 @@ function QuickCountWorkbench({
   const [placardClearKey, setPlacardClearKey] = useState(0);
   const [locationFieldKey, setLocationFieldKey] = useState(() =>
     sessionSeed?.locationPk ? 1 : 0
+  );
+  const [partFieldKey, setPartFieldKey] = useState(() =>
+    sessionSeed?.part ? 1 : 0
   );
   const [locationName, setLocationName] = useState('');
   const [locationScanError, setLocationScanError] = useState<
@@ -478,6 +487,7 @@ function QuickCountWorkbench({
     setScanError(undefined);
     setSystemQtyHint(null);
     setPlacardClearKey((key) => key + 1);
+    setPartFieldKey((key) => key + 1);
   }, []);
 
   const placardQrSummary = useMemo(() => {
@@ -497,26 +507,29 @@ function QuickCountWorkbench({
     return bits.length > 0 ? bits.join(' · ') : undefined;
   }, [placardQrContext]);
 
-  const validateForm = useCallback(
-    (mode: 'add' | 'subtract'): string | null => {
-      if (!part && !unknownPartIpn) return t`Scan a part first`;
-      if (mode === 'subtract' && !part) {
-        return t`Subtract needs an existing part in the database`;
-      }
-      if (!locationPk) return t`Scan or select a stock location`;
-      if (!quantity || quantity <= 0) return t`Enter a positive quantity`;
-      return null;
-    },
-    [locationPk, part, quantity, unknownPartIpn]
+  const formSnapshot = useMemo(
+    () => ({
+      partPk: part?.pk ?? null,
+      unknownPartIpn,
+      locationPk,
+      quantity
+    }),
+    [locationPk, part?.pk, quantity, unknownPartIpn]
   );
 
-  const canCommit =
-    Boolean(part || unknownPartIpn) &&
-    Boolean(locationPk) &&
-    typeof quantity === 'number' &&
-    quantity > 0;
+  const validateForm = useCallback(
+    (mode: 'add' | 'subtract'): string | null =>
+      quickCountValidateForm(formSnapshot, mode, {
+        selectPart: t`Select or enter a part first`,
+        subtractNeedsPart: t`Subtract needs an existing part in the database`,
+        selectLocation: t`Scan or select a stock location`,
+        positiveQuantity: t`Enter a positive quantity`
+      }),
+    [formSnapshot]
+  );
 
-  const canCommitSubtract = canCommit && Boolean(part) && !unknownPartIpn;
+  const canCommit = quickCountCanCommit(formSnapshot);
+  const canCommitSubtract = quickCountCanCommitSubtract(formSnapshot);
 
   const commit = useCallback(
     async (mode: 'add' | 'subtract') => {
@@ -678,9 +691,6 @@ function QuickCountWorkbench({
     user.hasAddRole(UserRoles.stock) || user.hasChangeRole(UserRoles.stock);
 
   const partFieldDisplay = part?.IPN ?? unknownPartIpn ?? '';
-  const showCountWorkbench =
-    placardEntryOpen || Boolean(part || unknownPartIpn);
-
   const handlePartFieldTyping = useCallback(() => {
     clearPlacardFieldHint('part');
     setPartFieldScanError(undefined);
@@ -717,10 +727,9 @@ function QuickCountWorkbench({
     <Stack gap='md' maw={640}>
       <Text c='dimmed' size='sm'>
         <Trans>
-          Choose Camera or Barcode / QR Scanner at the top, then snap a placard
-          photo or scan live. Type a part IPN when there is no label, or use
-          field scan buttons and the wedge scanner. Location is remembered
-          between parts.
+          For initial counts without placards, search for a part and location
+          below, then Add or Subtract. Scanning, placard photos, and MO/SO are
+          optional. Location is remembered between parts.
         </Trans>
       </Text>
 
@@ -798,6 +807,16 @@ function QuickCountWorkbench({
 
       <Card withBorder p='md'>
         <Stack gap='md'>
+          <QuickCountManualPartField
+            partPk={part?.pk ?? null}
+            partFieldKey={partFieldKey}
+            unknownPartIpn={unknownPartIpn}
+            showMissingFromPlacard={showPlacardMissingHint('part')}
+            onPartTyping={handlePartFieldTyping}
+            onPartResolved={handlePartFieldResolved}
+            onUnknownPartIpn={handleUnknownPartFromField}
+            onScanError={setPartFieldScanError}
+          />
           <QuickCountLocationField
             locationPk={locationPk}
             locationFieldKey={locationFieldKey}
@@ -814,7 +833,7 @@ function QuickCountWorkbench({
         </Stack>
       </Card>
 
-      {showCountWorkbench && canCommit && !hasOrder && (
+      {canCommit && !hasOrder && Boolean(part || unknownPartIpn) && (
         <Alert color='orange' variant='light' title={t`MO/SO optional`}>
           <Trans>
             No manufacturing or sales order is set. Subtract may not find stock
@@ -823,10 +842,9 @@ function QuickCountWorkbench({
         </Alert>
       )}
 
-      {showCountWorkbench && (
-        <Card withBorder p='md'>
-          <Stack gap='md'>
-            {part ? (
+      <Card withBorder p='md'>
+        <Stack gap='md'>
+          {part ? (
               <Group wrap='nowrap' align='flex-start'>
                 <Thumbnail
                   src={part.thumbnail ?? undefined}
@@ -856,9 +874,16 @@ function QuickCountWorkbench({
                   </Button>
                 </Stack>
               </Group>
-            ) : (
+            ) : unknownPartIpn ? (
               <Text size='sm' fw={600}>
                 {unknownPartIpn}
+              </Text>
+            ) : (
+              <Text size='sm' c='dimmed'>
+                <Trans>
+                  Select a part above to add stock, or use Subtract after you
+                  pick an existing part from search.
+                </Trans>
               </Text>
             )}
 
@@ -940,7 +965,6 @@ function QuickCountWorkbench({
             </Group>
           </Stack>
         </Card>
-      )}
 
       <QuickCountPendingPartsAdminHint />
     </Stack>

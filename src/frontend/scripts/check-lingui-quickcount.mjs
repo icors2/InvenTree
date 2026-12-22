@@ -81,7 +81,12 @@ const requiredMsgids = [
   'Snap placard photo instead',
   'Scan structured placard QR codes or standard barcodes with the live scanner above, or use a handheld wedge scanner in the input field.',
   'Part (IPN)',
-  'Choose Camera or Barcode / QR Scanner at the top, then snap a placard photo or scan live. Type a part IPN when there is no label, or use field scan buttons and the wedge scanner. Location is remembered between parts.'
+  'Part',
+  'Select or enter a part first',
+  'Search by name or IPN, or type IPN and press Enter',
+  'Part not read from placard — search or type IPN',
+  'Select a part above to add stock, or use Subtract after you pick an existing part from search.',
+  'For initial counts without placards, search for a part and location below, then Add or Subtract. Scanning, placard photos, and MO/SO are optional. Location is remembered between parts.'
 ];
 
 const requiredFragments = ['Read \\"{hint}\\" — enter MO if correct'];
