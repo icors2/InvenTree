@@ -374,6 +374,57 @@ class QuickCountServerConcurrencyTests(InvenTreeAPITestCase):
         self.assertEqual(item.get_metadata('order_ref'), order)
 
 
+class QuickCountManualEntryNoOrderTests(InvenTreeAPITestCase):
+    """HTTP add/subtract without MO/SO or scan metadata (initial inventory counts)."""
+
+    roles = ['part.view', 'stock.view', 'stock.add', 'stock.change']
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
+        cls.part = Part.objects.create(name='Manual count part', IPN='QC-MANUAL-01')
+        cls.location = StockLocation.objects.create(name='BIN-MANUAL-A')
+
+    def test_add_without_order_ref(self):
+        """Add stock when order_ref is omitted or empty."""
+        rsp = _post_quick_count(
+            self,
+            self.user,
+            {
+                'mode': 'add',
+                'part': self.part.pk,
+                'location': self.location.pk,
+                'quantity': 7,
+                'order_ref': '',
+            },
+        )
+        self.assertEqual(rsp['action'], 'created')
+        item = StockItem.objects.get(pk=rsp['stock_item_pk'])
+        self.assertEqual(float(item.quantity), 7)
+        self.assertFalse((item.get_metadata('order_ref') or '').strip())
+
+    def test_subtract_without_order_ref(self):
+        """Subtract stock at a location with no MO/SO metadata on the row."""
+        StockItem.objects.create(
+            part=self.part, location=self.location, quantity=10
+        )
+        sub = _post_quick_count(
+            self,
+            self.user,
+            {
+                'mode': 'subtract',
+                'part': self.part.pk,
+                'location': self.location.pk,
+                'quantity': 4,
+                'order_ref': '',
+            },
+        )
+        self.assertFalse(sub['order_fallback'])
+        item = StockItem.objects.get(part=self.part, location=self.location)
+        self.assertEqual(float(item.quantity), 6)
+
+
 class QuickCountPendingPartTests(InvenTreeAPITestCase):
     """Placeholder parts when Quick Count scans an unknown IPN."""
 
