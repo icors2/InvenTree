@@ -47,6 +47,15 @@ import { ScanButton } from '../../buttons/ScanButton';
 import Expand from '../../items/Expand';
 import { RenderInstance } from '../../render/Instance';
 
+const SEARCH_SUBMIT_OPTION_VALUE = '__inventree_search_submit__';
+
+function defaultShouldOfferSearchSubmit(
+  searchText: string,
+  options: { value: unknown; data?: Record<string, unknown> }[]
+): boolean {
+  return Boolean(searchText.trim()) && options.length === 0;
+}
+
 /**
  * Render a 'select' field for searching the database against a particular model type
  */
@@ -397,6 +406,10 @@ function RelatedModelFieldComponent({
     (option: any) => {
       const data = option.data ?? option;
 
+      if (data?.__searchSubmit) {
+        return <span>{String(data.label ?? data.searchText ?? '')}</span>;
+      }
+
       if (definition.modelRenderer) {
         return <definition.modelRenderer instance={data} />;
       }
@@ -413,8 +426,27 @@ function RelatedModelFieldComponent({
   );
 
   // Update form values when the selected value changes
+  const runSearchSubmit = useCallback(
+    (searchValue: string) => {
+      const text = searchValue.trim();
+      if (!text || !definition.onSearchSubmit) {
+        return;
+      }
+      setValue('');
+      void definition.onSearchSubmit(text);
+    },
+    [definition]
+  );
+
   const onChange = useCallback(
     (value: any) => {
+      if (value?.value === SEARCH_SUBMIT_OPTION_VALUE) {
+        const submitted =
+          value?.data?.searchText ?? searchText.trim() ?? String(value?.data?.label ?? '');
+        runSearchSubmit(submitted);
+        return;
+      }
+
       const _pk = value?.value ?? null;
       field.onChange(_pk);
 
@@ -423,8 +455,46 @@ function RelatedModelFieldComponent({
       // Run custom callback for this field (if provided)
       definition.onValueChange?.(_pk, value?.data ?? {});
     },
-    [field.onChange, definition]
+    [definition, field.onChange, runSearchSubmit, searchText]
   );
+
+  const selectOptions = useMemo(() => {
+    if (!definition.onSearchSubmit) {
+      return data;
+    }
+
+    const trimmed = searchText.trim();
+    if (!trimmed || selectQuery.isFetching) {
+      return data;
+    }
+
+    const shouldOffer =
+      definition.shouldOfferSearchSubmit ??
+      defaultShouldOfferSearchSubmit;
+    if (!shouldOffer(trimmed, data)) {
+      return data;
+    }
+
+    const label =
+      definition.formatSearchSubmitOption?.(trimmed) ?? trimmed;
+
+    return [
+      {
+        value: SEARCH_SUBMIT_OPTION_VALUE,
+        data: {
+          __searchSubmit: true,
+          searchText: trimmed,
+          label
+        }
+      },
+      ...data
+    ];
+  }, [
+    data,
+    definition,
+    searchText,
+    selectQuery.isFetching
+  ]);
 
   /* Construct a "cut-down" version of the definition,
    * which does not include any attributes that the lower components do not recognize
@@ -527,12 +597,26 @@ function RelatedModelFieldComponent({
             aria-label={`related-field-${field.name}`}
             value={currentValue}
             ref={field.ref}
-            options={data}
+            options={selectOptions}
             filterOption={null}
             onInputChange={(value: any) => {
               setValue(value);
             }}
             onChange={onChange}
+            onKeyDown={(event) => {
+              if (!definition.onSearchSubmit || event.key !== 'Enter') {
+                return;
+              }
+              const trimmed = value.trim();
+              if (!trimmed) {
+                return;
+              }
+              if (isOpen && data.length > 0) {
+                return;
+              }
+              event.preventDefault();
+              runSearchSubmit(trimmed);
+            }}
             onMenuScrollToBottom={() => setOffset(offset + limit)}
             onMenuOpen={() => {
               setIsOpen(true);
