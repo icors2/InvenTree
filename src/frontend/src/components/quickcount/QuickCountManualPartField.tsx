@@ -11,6 +11,7 @@ import { quickCountPartFromPayload } from '../../hooks/quickCountApiPayload';
 import { StandaloneField } from '../forms/StandaloneField';
 import { QuickCountFieldMissingHint } from './QuickCountFieldMissingHint';
 import { QuickCountFieldScanButton } from './QuickCountFieldScanButton';
+import { quickCountManualPartShouldOfferUnknownSubmit } from './quickCountManualPartSearch';
 
 export function QuickCountManualPartField({
   partPk,
@@ -98,9 +99,9 @@ export function QuickCountManualPartField({
       field_type: 'related field',
       model: ModelType.part,
       api_url: apiUrl(ApiEndpoints.part_list),
-      required: true,
+      required: false,
       hideBarcodeButton: true,
-      description: t`Search by name or IPN, or type IPN and press Enter`,
+      description: t`Search by name or IPN, or type an unknown IPN and press Enter`,
       disabled: resolving,
       onValueChange: (value: number | null) => {
         onPartTyping();
@@ -108,7 +109,10 @@ export function QuickCountManualPartField({
           void loadPartFromPk(value);
         }
       },
-      onSearchSubmit: resolveBarcode
+      onSearchSubmit: resolveBarcode,
+      formatSearchSubmitOption: (ipn) =>
+        t`Use ${ipn} (not in database — flag for review)`,
+      shouldOfferSearchSubmit: quickCountManualPartShouldOfferUnknownSubmit
     }),
     [loadPartFromPk, onPartTyping, resolveBarcode, resolving]
   );

@@ -136,6 +136,13 @@ export type ApiFormFieldType = {
   onValueChange?: (value: any, record?: any) => void;
   /** Called when the user presses Enter in a searchable tree/related field. */
   onSearchSubmit?: (searchText: string) => void | Promise<void>;
+  /** Label for a custom dropdown row that runs {@link onSearchSubmit}. */
+  formatSearchSubmitOption?: (searchText: string) => string;
+  /** When to show that custom row (defaults to non-empty query and zero API results). */
+  shouldOfferSearchSubmit?: (
+    searchText: string,
+    options: { value: unknown; data?: Record<string, unknown> }[]
+  ) => boolean;
   /** Hide the default barcode scan button beside tree/related fields. */
   hideBarcodeButton?: boolean;
   adjustFilters?: (value: ApiFormAdjustFilterType) => any;
