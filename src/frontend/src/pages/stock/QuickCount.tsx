@@ -8,7 +8,17 @@ import {
 import { ApiEndpoints, ModelType, UserRoles, apiUrl } from '@lib/index';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { Alert, Button, Card, Group, Stack, Tabs, Text } from '@mantine/core';
+import {
+  Alert,
+  Button,
+  Card,
+  Group,
+  Space,
+  Stack,
+  Tabs,
+  Text,
+  Title
+} from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
@@ -1002,6 +1012,10 @@ export default function QuickCount() {
     return (
       <>
         <PageTitle title={t`Quick Count`} />
+        <Title order={1}>
+          <Trans>Quick Count</Trans>
+        </Title>
+        <Space h='md' />
         <Alert color='red' title={t`Permission denied`}>
           <Trans>
             Quick Count needs view access to parts, stock locations, and stock
@@ -1015,6 +1029,10 @@ export default function QuickCount() {
   return (
     <>
       <PageTitle title={t`Quick Count`} />
+      <Title order={1}>
+        <Trans>Quick Count</Trans>
+      </Title>
+      <Space h='md' />
       <QuickCountScannerProvider
         scanTarget={scanTarget}
         setScanTarget={setScanTarget}

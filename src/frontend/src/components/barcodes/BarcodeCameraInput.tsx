@@ -845,7 +845,11 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
             {!scanningEnabled && <div>{placeholder}</div>}
           </Container>
         ) : (
-          <Box pos='relative' w='100%'>
+          <Box
+            pos='relative'
+            w='100%'
+            mih={scanningEnabled ? undefined : '4rem'}
+          >
             <Container
               px={0}
               id={BARCODE_HTML5_READER_ELEMENT_ID}

@@ -335,7 +335,14 @@ def read_placard_still(
             elif header.get('order_ref_text_hint'):
                 payload['order_ref_text_hint'] = header['order_ref_text_hint']
 
-    plugin = registry.get_plugin('shopfloorbarcode')
-    enrich_placard_payload_with_mo_lookup(payload, user, plugin, expect=expect)
+    mo_lookup_plugin = None
+    try:
+        mo_lookup_plugin = registry.get_plugin('shopfloorbarcode')
+    except Exception:
+        # SimpleTestCase and other no-DB contexts must not query PluginConfig.
+        pass
+    enrich_placard_payload_with_mo_lookup(
+        payload, user, mo_lookup_plugin, expect=expect
+    )
 
     return payload
