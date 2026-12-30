@@ -410,7 +410,8 @@ export const QuickCountCameraPreview = forwardRef<
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'color-mix(in srgb, var(--mantine-color-dark-8) 88%, transparent)',
+            background:
+              'color-mix(in srgb, var(--mantine-color-dark-8) 88%, transparent)',
             textAlign: 'center'
           }}
         >

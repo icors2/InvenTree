@@ -1,5 +1,5 @@
-import { ApiEndpoints, apiUrl } from '@lib/index';
 import { ModelType } from '@lib/enums/ModelType';
+import { ApiEndpoints, apiUrl } from '@lib/index';
 import type { ApiFormFieldType } from '@lib/types/Forms';
 import { t } from '@lingui/core/macro';
 import { Box, Group, Stack, Text } from '@mantine/core';

@@ -406,9 +406,7 @@ class QuickCountManualEntryNoOrderTests(InvenTreeAPITestCase):
 
     def test_subtract_without_order_ref(self):
         """Subtract stock at a location with no MO/SO metadata on the row."""
-        StockItem.objects.create(
-            part=self.part, location=self.location, quantity=10
-        )
+        StockItem.objects.create(part=self.part, location=self.location, quantity=10)
         sub = _post_quick_count(
             self,
             self.user,

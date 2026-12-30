@@ -1,9 +1,9 @@
 import {
+  type ParsedStructuredPlacardQr,
   extractOrderRefFromScan,
   parseStructuredPlacardQr,
   preferLongerOrderRef,
-  sanitizeScannedBarcode,
-  type ParsedStructuredPlacardQr
+  sanitizeScannedBarcode
 } from '@lib/functions/shopFloorBarcode';
 import type { QuickCountScanTarget } from '../components/quickcount/QuickCountScannerContext';
 import type { QuickCountBarcodeResult } from './UseQuickCountBarcode';

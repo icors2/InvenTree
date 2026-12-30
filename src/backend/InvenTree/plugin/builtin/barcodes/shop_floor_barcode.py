@@ -9,7 +9,6 @@ Matches placard barcodes used on the shop floor:
 from __future__ import annotations
 
 import json
-import re
 import time
 
 from django.contrib.auth.decorators import login_required
@@ -23,9 +22,20 @@ import structlog
 
 from part.models import Part
 from plugin import InvenTreePlugin, registry
+from plugin.builtin.barcodes.mo_lookup_db import (
+    enrich_scan_payload_with_mo_lookup,
+    lookup_mo_for_plugin,
+)
 from plugin.builtin.barcodes.placard_fields import apply_parsed_placard_qr_to_payload
 from plugin.builtin.barcodes.placard_ocr import ocr_placard_image_bytes
 from plugin.builtin.barcodes.placard_qr import parse_structured_placard_qr
+from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
+    DEFAULT_ORDER_REF_REGEX,
+    match_part_by_ipn,
+    matches_order_ref,
+    normalize_barcode,
+    resolve_stock_location_by_name,
+)
 from plugin.builtin.barcodes.snap_debug_capture import save_snap_debug_capture
 from plugin.mixins import BarcodeMixin, SettingsMixin, UrlsMixin
 from stock.models import StockItem, StockLocation
@@ -46,17 +56,6 @@ from stock.quick_count_service import (
     InsufficientStockError,
     quick_count_add,
     quick_count_subtract,
-)
-from plugin.builtin.barcodes.mo_lookup_db import (
-    enrich_scan_payload_with_mo_lookup,
-    lookup_mo_for_plugin,
-)
-from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
-    DEFAULT_ORDER_REF_REGEX,
-    match_part_by_ipn,
-    matches_order_ref,
-    normalize_barcode,
-    resolve_stock_location_by_name,
 )
 from users.permissions import check_user_permission
 

@@ -26,12 +26,12 @@ import {
 import { useQuickCountScanRouter } from '../../hooks/UseQuickCountScanRouter';
 import { useScanBurstBuffer } from '../../hooks/useScanBurstBuffer';
 import { useUserState } from '../../states/UserState';
+import { QuickCountInlineBarcodeScanner } from './QuickCountInlineBarcodeScanner';
 import { QuickCountLocationField } from './QuickCountLocationField';
 import {
   type QuickCountScanTarget,
   useQuickCountScanner
 } from './QuickCountScannerContext';
-import { QuickCountInlineBarcodeScanner } from './QuickCountInlineBarcodeScanner';
 
 const WEDGE_BURST_IDLE_MS = 500;
 

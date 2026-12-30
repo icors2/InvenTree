@@ -4,11 +4,10 @@ import os
 import sqlite3
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part
-from unittest.mock import patch
-
 from plugin.builtin.barcodes.mo_lookup_db import (
     ENV_MO_LOOKUP_DB_PATH,
     enrich_placard_payload_with_mo_lookup,
@@ -40,10 +39,7 @@ def _create_mo_sqlite(
             f'CREATE TABLE "{table}" ('
             f'"{mo_col}" TEXT, "Item Number" TEXT, "End QTY" INTEGER)'
         )
-        conn.execute(
-            f'INSERT INTO "{table}" VALUES (?, ?, ?)',
-            (mo, item, qty),
-        )
+        conn.execute(f'INSERT INTO "{table}" VALUES (?, ?, ?)', (mo, item, qty))
     finally:
         conn.commit()
         conn.close()
@@ -110,9 +106,7 @@ class MoLookupDbTests(InvenTreeAPITestCase):
         try:
             _create_mo_sqlite(path)
             self.assertIsNotNone(lookup_mo_in_db(_EXAMPLE_MO_REGEX, str(path)))
-            self.assertIsNone(
-                lookup_mo_in_db(f'{_EXAMPLE_MO_REGEX}-EXTRA', str(path))
-            )
+            self.assertIsNone(lookup_mo_in_db(f'{_EXAMPLE_MO_REGEX}-EXTRA', str(path)))
         finally:
             path.unlink(missing_ok=True)
 
@@ -122,10 +116,7 @@ class MoLookupDbTests(InvenTreeAPITestCase):
             path = Path(tmp.name)
         try:
             _create_mo_sqlite(
-                path,
-                table='open_mos',
-                mo_col='Manufacturing Order',
-                mo=_EXAMPLE_MO_ALT,
+                path, table='open_mos', mo_col='Manufacturing Order', mo=_EXAMPLE_MO_ALT
             )
             hit = lookup_mo_in_db(_EXAMPLE_MO_ALT, str(path))
             self.assertEqual(hit['item_number'], _EXAMPLE_IPN)
@@ -167,9 +158,7 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.mo_part = Part.objects.create(
-            name='MO lookup part',
-            description='SQLite autofill test',
-            IPN=_EXAMPLE_IPN,
+            name='MO lookup part', description='SQLite autofill test', IPN=_EXAMPLE_IPN
         )
 
     def _plugin_with_db(self, path: Path) -> ShopFloorBarcodePlugin:
@@ -217,10 +206,7 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             path = Path(tmp.name)
         try:
             _create_mo_sqlite(
-                path,
-                table='open_mos',
-                mo_col='Manufacturing Order',
-                mo=_EXAMPLE_MO_ALT,
+                path, table='open_mos', mo_col='Manufacturing Order', mo=_EXAMPLE_MO_ALT
             )
             plugin = self._plugin_with_db(path)
             data = plugin.scan(_EXAMPLE_MO_ALT, self.user)
@@ -270,9 +256,7 @@ class MoLookupPlacardReadTests(InvenTreeAPITestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.part = Part.objects.create(
-            name='Placard MO part',
-            description='Placard SQLite test',
-            IPN=_EXAMPLE_IPN,
+            name='Placard MO part', description='Placard SQLite test', IPN=_EXAMPLE_IPN
         )
 
     def test_read_placard_still_mo_autofill_part_and_qty(self):

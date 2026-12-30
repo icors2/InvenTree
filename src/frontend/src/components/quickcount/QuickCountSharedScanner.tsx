@@ -16,12 +16,12 @@ import { showNotification } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { StylishText } from '@lib/components/StylishText';
-import BarcodeCameraInput from '../barcodes/BarcodeCameraInput';
 import type { ReadPlacardResult } from '../../hooks/UseQuickCountReadPlacard';
 import {
   type PlacardBarcodeHit,
   postReadPlacard
 } from '../../hooks/UseQuickCountReadPlacard';
+import BarcodeCameraInput from '../barcodes/BarcodeCameraInput';
 import BarcodeKeyboardInput from '../barcodes/BarcodeKeyboardInput';
 import {
   type QuickCountCameraHandle,
@@ -33,12 +33,12 @@ import {
   type QuickCountScanTarget,
   useQuickCountScanner
 } from './QuickCountScannerContext';
+import { shouldKeepQuickCountCameraPreviewActive } from './quickCountCameraPreviewPolicy';
 import { isAppleMobileDevice } from './quickCountCaptureEnv';
 import { preparePlacardUploadJpeg } from './quickCountPlacardImage';
-import { shouldKeepQuickCountCameraPreviewActive } from './quickCountCameraPreviewPolicy';
 import {
-  type QuickCountPrimaryScanMethod,
-  QUICK_COUNT_PRIMARY_SCAN_METHOD_KEY
+  QUICK_COUNT_PRIMARY_SCAN_METHOD_KEY,
+  type QuickCountPrimaryScanMethod
 } from './quickCountScanMethod';
 import { setQuickCountSnapClientMeta } from './quickCountSnapClientMeta';
 import { logSnapDebug } from './quickCountSnapDebug';
@@ -206,12 +206,7 @@ export function QuickCountSharedScanner({
       return;
     }
     void cameraRef.current?.resumeLivePreview();
-  }, [
-    barcodeScanMode,
-    placardCameraExpanded,
-    scanTarget,
-    releaseSnapAssets
-  ]);
+  }, [barcodeScanMode, placardCameraExpanded, scanTarget, releaseSnapAssets]);
 
   const expectForTarget = (
     target: QuickCountScanTarget

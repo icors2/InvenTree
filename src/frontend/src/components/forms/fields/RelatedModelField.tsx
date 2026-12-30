@@ -451,7 +451,9 @@ function RelatedModelFieldComponent({
     (value: any) => {
       if (value?.value === SEARCH_SUBMIT_OPTION_VALUE) {
         const submitted =
-          value?.data?.searchText ?? searchText.trim() ?? String(value?.data?.label ?? '');
+          value?.data?.searchText ??
+          searchText.trim() ??
+          String(value?.data?.label ?? '');
         runSearchSubmit(submitted);
         return;
       }
@@ -478,14 +480,12 @@ function RelatedModelFieldComponent({
     }
 
     const shouldOffer =
-      definition.shouldOfferSearchSubmit ??
-      defaultShouldOfferSearchSubmit;
+      definition.shouldOfferSearchSubmit ?? defaultShouldOfferSearchSubmit;
     if (!shouldOffer(trimmed, data)) {
       return data;
     }
 
-    const label =
-      definition.formatSearchSubmitOption?.(trimmed) ?? trimmed;
+    const label = definition.formatSearchSubmitOption?.(trimmed) ?? trimmed;
 
     return [
       {
@@ -498,12 +498,7 @@ function RelatedModelFieldComponent({
       },
       ...data
     ];
-  }, [
-    data,
-    definition,
-    searchText,
-    selectQuery.isFetching
-  ]);
+  }, [data, definition, searchText, selectQuery.isFetching]);
 
   /* Construct a "cut-down" version of the definition,
    * which does not include any attributes that the lower components do not recognize

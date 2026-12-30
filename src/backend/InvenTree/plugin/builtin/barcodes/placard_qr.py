@@ -14,8 +14,7 @@ from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
 KNOWN_PLACARD_QR_KEYS = frozenset({'V', 'PN', 'MO', 'QTY', 'OF', 'OP', 'DUE'})
 
 _PLACARD_QR_MARKER = re.compile(
-    r'(?:^|\|)\s*(?:V|PN|MO|QTY|OF|OP|DUE)\s*:',
-    re.IGNORECASE,
+    r'(?:^|\|)\s*(?:V|PN|MO|QTY|OF|OP|DUE)\s*:', re.IGNORECASE
 )
 _SEGMENT_RE = re.compile(r'^([A-Za-z][A-Za-z0-9]*)\s*:\s*(.*)$')
 _DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -68,8 +67,7 @@ def _parse_due(raw: str) -> str | None:
 
 
 def parse_structured_placard_qr(
-    text: str,
-    order_regex: str = DEFAULT_ORDER_REF_REGEX,
+    text: str, order_regex: str = DEFAULT_ORDER_REF_REGEX
 ) -> ParsedPlacardQr | None:
     """Parse placard QR text; None if not a valid structured placard payload.
 
@@ -115,13 +113,7 @@ def parse_structured_placard_qr(
     version = fields.get('V')
 
     return ParsedPlacardQr(
-        pn=pn,
-        mo=mo,
-        qty=qty,
-        of_value=of_value,
-        op=op,
-        due=due,
-        version=version,
+        pn=pn, mo=mo, qty=qty, of_value=of_value, op=op, due=due, version=version
     )
 
 

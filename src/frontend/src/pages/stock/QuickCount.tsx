@@ -1,9 +1,9 @@
 import { getDetailUrl } from '@lib/functions/Navigation';
 import {
+  type ParsedStructuredPlacardQr,
   extractOrderRefFromScan,
   preferLongerOrderRef,
-  sanitizeScannedBarcode,
-  type ParsedStructuredPlacardQr
+  sanitizeScannedBarcode
 } from '@lib/functions/shopFloorBarcode';
 import { ApiEndpoints, ModelType, UserRoles, apiUrl } from '@lib/index';
 import { t } from '@lingui/core/macro';
@@ -36,8 +36,8 @@ import { QuickCountSharedScanner } from '../../components/quickcount/QuickCountS
 import { QuickCountSnapDebugPanel } from '../../components/quickcount/QuickCountSnapDebugPanel';
 import { quickCountPartPrimaryLabel } from '../../components/quickcount/quickCountPartDisplay';
 import {
-  allPlacardFieldsMissing,
   type PlacardEntryField,
+  allPlacardFieldsMissing,
   missingPlacardFields
 } from '../../components/quickcount/quickCountPlacardEntry';
 import {
@@ -202,29 +202,32 @@ function QuickCountWorkbench({
     setPlacardQrContext(meta);
   }, []);
 
-  const applyPartFromApi = useCallback(async (partPayload: unknown) => {
-    let normalized = quickCountPartFromPayload(partPayload);
-    if (!normalized) {
-      return;
-    }
-
-    if (!normalized.name?.trim() || !normalized.IPN?.trim()) {
-      try {
-        const rsp = await api.get(
-          apiUrl(ApiEndpoints.part_list, normalized.pk)
-        );
-        normalized = quickCountPartFromPayload(rsp.data) ?? normalized;
-      } catch {
-        // keep partial payload
+  const applyPartFromApi = useCallback(
+    async (partPayload: unknown) => {
+      let normalized = quickCountPartFromPayload(partPayload);
+      if (!normalized) {
+        return;
       }
-    }
 
-    setPart(normalized);
-    setUnknownPartIpn(null);
-    setScanError(undefined);
-    setPlacardEntryOpen(true);
-    clearPlacardFieldHint('part');
-  }, [clearPlacardFieldHint]);
+      if (!normalized.name?.trim() || !normalized.IPN?.trim()) {
+        try {
+          const rsp = await api.get(
+            apiUrl(ApiEndpoints.part_list, normalized.pk)
+          );
+          normalized = quickCountPartFromPayload(rsp.data) ?? normalized;
+        } catch {
+          // keep partial payload
+        }
+      }
+
+      setPart(normalized);
+      setUnknownPartIpn(null);
+      setScanError(undefined);
+      setPlacardEntryOpen(true);
+      clearPlacardFieldHint('part');
+    },
+    [clearPlacardFieldHint]
+  );
 
   const applyLocationPk = useCallback(
     (pk: number, name?: string) => {
@@ -845,126 +848,126 @@ function QuickCountWorkbench({
       <Card withBorder p='md'>
         <Stack gap='md'>
           {part ? (
-              <Group wrap='nowrap' align='flex-start'>
-                <Thumbnail
-                  src={part.thumbnail ?? undefined}
-                  alt={part.name || part.IPN || 'Part'}
-                  size={48}
-                />
-                <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-                  <Text size='sm' fw={600} lineClamp={2}>
-                    {quickCountPartPrimaryLabel(part.IPN, part.name) ||
-                      t`Part #${part.pk}`}
+            <Group wrap='nowrap' align='flex-start'>
+              <Thumbnail
+                src={part.thumbnail ?? undefined}
+                alt={part.name || part.IPN || 'Part'}
+                size={48}
+              />
+              <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+                <Text size='sm' fw={600} lineClamp={2}>
+                  {quickCountPartPrimaryLabel(part.IPN, part.name) ||
+                    t`Part #${part.pk}`}
+                </Text>
+                {part.description?.trim() ? (
+                  <Text size='sm' c='dimmed' lineClamp={3}>
+                    {part.description}
                   </Text>
-                  {part.description?.trim() ? (
-                    <Text size='sm' c='dimmed' lineClamp={3}>
-                      {part.description}
-                    </Text>
-                  ) : null}
-                  <Button
-                    type='button'
-                    variant='subtle'
-                    size='compact-xs'
-                    leftSection={<IconPackage size={14} />}
-                    onClick={() =>
-                      navigate(getDetailUrl(ModelType.part, part.pk))
-                    }
-                  >
-                    <Trans>View part</Trans>
-                  </Button>
-                </Stack>
-              </Group>
-            ) : unknownPartIpn ? (
-              <Text size='sm' fw={600}>
-                {unknownPartIpn}
-              </Text>
-            ) : (
-              <Text size='sm' c='dimmed'>
-                <Trans>
-                  Select a part above to add stock, or use Subtract after you
-                  pick an existing part from search.
-                </Trans>
-              </Text>
-            )}
-
-            <QuickCountOrderRefField
-              orderRef={orderRef}
-              orderRefSource={orderRefSource}
-              orderRefTextHint={orderRefTextHint}
-              showMissingFromPlacard={showPlacardMissingHint('order')}
-              onOrderRefChange={(value) => {
-                clearPlacardFieldHint('order');
-                setUserEditedOrder(true);
-                setOrderRefSource(null);
-                setOrderRefTextHint(null);
-                setOrderRef(value);
-              }}
-              onOrderResolved={(value) => {
-                setOrderRefSource('barcode');
-                setOrderRefTextHint(null);
-                applyOrderRef(value);
-              }}
-              orderInputRef={orderRefInputRef}
-            />
-
-            {systemQtyHint != null && (
-              <Text size='sm' c='dimmed'>
-                <Trans>
-                  System quantity at this bin: {systemQtyHint} (enter your
-                  physical count below).
-                </Trans>
-              </Text>
-            )}
-
-            <QuickCountQuantityField
-              quantity={quantity}
-              quantityInputRef={quantityInputRef}
-              quantityOcrHighlight={quantityOcrHighlight}
-              showMissingFromPlacard={showPlacardMissingHint('qty')}
-              onQuantityChange={(value) => {
-                clearPlacardFieldHint('qty');
-                setQuantityOcrHighlight(false);
-                setUserEditedQty(true);
-                setQuantity(value);
-              }}
-            />
-
-            {placardQrSummary && (
-              <Text size='xs' c='dimmed'>
-                {placardQrSummary}
-              </Text>
-            )}
-
-            <Group grow>
-              <Button
-                type='button'
-                color='green'
-                leftSection={<IconPlus size={18} />}
-                loading={committing}
-                disabled={!canCreateStock || !canCommit}
-                onClick={(event) => {
-                  event.preventDefault();
-                  void commit('add');
-                }}
-              >
-                <Trans>Add</Trans>
-              </Button>
-              <Button
-                type='button'
-                color='red'
-                leftSection={<IconMinus size={18} />}
-                loading={committing}
-                disabled={!canAdjustStock || !canCommitSubtract}
-                onClick={(event) => {
-                  event.preventDefault();
-                  void commit('subtract');
-                }}
-              >
-                <Trans>Subtract</Trans>
-              </Button>
+                ) : null}
+                <Button
+                  type='button'
+                  variant='subtle'
+                  size='compact-xs'
+                  leftSection={<IconPackage size={14} />}
+                  onClick={() =>
+                    navigate(getDetailUrl(ModelType.part, part.pk))
+                  }
+                >
+                  <Trans>View part</Trans>
+                </Button>
+              </Stack>
             </Group>
-          </Stack>
-        </Card>
+          ) : unknownPartIpn ? (
+            <Text size='sm' fw={600}>
+              {unknownPartIpn}
+            </Text>
+          ) : (
+            <Text size='sm' c='dimmed'>
+              <Trans>
+                Select a part above to add stock, or use Subtract after you pick
+                an existing part from search.
+              </Trans>
+            </Text>
+          )}
+
+          <QuickCountOrderRefField
+            orderRef={orderRef}
+            orderRefSource={orderRefSource}
+            orderRefTextHint={orderRefTextHint}
+            showMissingFromPlacard={showPlacardMissingHint('order')}
+            onOrderRefChange={(value) => {
+              clearPlacardFieldHint('order');
+              setUserEditedOrder(true);
+              setOrderRefSource(null);
+              setOrderRefTextHint(null);
+              setOrderRef(value);
+            }}
+            onOrderResolved={(value) => {
+              setOrderRefSource('barcode');
+              setOrderRefTextHint(null);
+              applyOrderRef(value);
+            }}
+            orderInputRef={orderRefInputRef}
+          />
+
+          {systemQtyHint != null && (
+            <Text size='sm' c='dimmed'>
+              <Trans>
+                System quantity at this bin: {systemQtyHint} (enter your
+                physical count below).
+              </Trans>
+            </Text>
+          )}
+
+          <QuickCountQuantityField
+            quantity={quantity}
+            quantityInputRef={quantityInputRef}
+            quantityOcrHighlight={quantityOcrHighlight}
+            showMissingFromPlacard={showPlacardMissingHint('qty')}
+            onQuantityChange={(value) => {
+              clearPlacardFieldHint('qty');
+              setQuantityOcrHighlight(false);
+              setUserEditedQty(true);
+              setQuantity(value);
+            }}
+          />
+
+          {placardQrSummary && (
+            <Text size='xs' c='dimmed'>
+              {placardQrSummary}
+            </Text>
+          )}
+
+          <Group grow>
+            <Button
+              type='button'
+              color='green'
+              leftSection={<IconPlus size={18} />}
+              loading={committing}
+              disabled={!canCreateStock || !canCommit}
+              onClick={(event) => {
+                event.preventDefault();
+                void commit('add');
+              }}
+            >
+              <Trans>Add</Trans>
+            </Button>
+            <Button
+              type='button'
+              color='red'
+              leftSection={<IconMinus size={18} />}
+              loading={committing}
+              disabled={!canAdjustStock || !canCommitSubtract}
+              onClick={(event) => {
+                event.preventDefault();
+                void commit('subtract');
+              }}
+            >
+              <Trans>Subtract</Trans>
+            </Button>
+          </Group>
+        </Stack>
+      </Card>
 
       <QuickCountPendingPartsAdminHint />
     </Stack>

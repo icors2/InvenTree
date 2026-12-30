@@ -89,12 +89,17 @@ export function QuickCountPartField({
             setDraft(event.currentTarget.value);
           }}
           onKeyDown={(event) => {
-            handleBarcodeWedgeKeyDown(event, inputValue, (value) => {
-              onTyping();
-              setDraft(value);
-            }, (submitted) => {
-              void resolvePart(submitted);
-            });
+            handleBarcodeWedgeKeyDown(
+              event,
+              inputValue,
+              (value) => {
+                onTyping();
+                setDraft(value);
+              },
+              (submitted) => {
+                void resolvePart(submitted);
+              }
+            );
           }}
         />
         <QuickCountFieldScanButton
