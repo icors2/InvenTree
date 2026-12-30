@@ -2,7 +2,7 @@ import { ModelType } from '@lib/enums/ModelType';
 import { t } from '@lingui/core/macro';
 import { Button, Stack, Text } from '@mantine/core';
 import { IconBarcode } from '@tabler/icons-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { useUserState } from '../../../states/UserState';
 import type { DashboardWidgetProps } from '../DashboardWidget';
 

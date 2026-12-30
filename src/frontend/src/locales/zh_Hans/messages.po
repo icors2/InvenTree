@@ -84,6 +84,7 @@ msgstr "删除"
 #: src/components/items/ActionDropdown.tsx:284
 #: src/components/items/ActionDropdown.tsx:285
 #: src/components/modals/ReauthenticateModal.tsx:140
+#: src/components/quickcount/QuickCountSharedScanner.tsx:614
 #: src/components/tables/FilterSelectDrawer.tsx:679
 #: src/components/tables/FilterSelectDrawer.tsx:731
 #: src/contexts/ThemeContext.tsx:96
@@ -97,7 +98,7 @@ msgid "Cancel"
 msgstr "取消"
 
 #: lib/components/RowActions.tsx:149
-#: src/components/nav/NavigationDrawer.tsx:187
+#: src/components/nav/NavigationDrawer.tsx:197
 #: src/forms/PurchaseOrderForms.tsx:1062
 #: src/forms/StockForms.tsx:967
 #: src/forms/StockForms.tsx:1535
@@ -111,9 +112,10 @@ msgid "Actions"
 msgstr "操作"
 
 #: lib/components/SearchInput.tsx:34
-#: src/components/forms/fields/RelatedModelField.tsx:562
+#: src/components/forms/fields/RelatedModelField.tsx:646
 #: src/components/nav/FirstUseTour.tsx:60
 #: src/components/nav/Header.tsx:190
+#: src/components/quickcount/QuickCountFindPanel.tsx:172
 #: src/components/wizards/ImportPartWizard.tsx:200
 #: src/components/wizards/ImportPartWizard.tsx:233
 #: src/pages/Index/Settings/UserSettings.tsx:80
@@ -162,6 +164,8 @@ msgstr "否"
 #: lib/enums/ModelInformation.tsx:60
 #: src/components/details/LineItemOverviewTable.tsx:80
 #: src/components/previews/models/PartPreview.tsx:13
+#: src/components/quickcount/QuickCountManualPartField.tsx:122
+#: src/components/quickcount/QuickCountPlacardChecklist.tsx:61
 #: src/components/tables/ColumnRenderers.tsx:84
 #: src/components/wizards/OrderPartsWizard.tsx:291
 #: src/forms/BuildForms.tsx:409
@@ -187,6 +191,7 @@ msgstr "否"
 #: src/pages/build/BuildOrderDetailsPanel.tsx:45
 #: src/pages/part/PartDetail.tsx:784
 #: src/pages/part/bom/BomCompare.tsx:203
+#: src/pages/stock/QuickCount.tsx:803
 #: src/tables/build/BuildOrderParametricTable.tsx:29
 #: src/tables/general/AuditLogTable.tsx:315
 #: src/tables/part/PartTestResultTable.tsx:251
@@ -366,7 +371,7 @@ msgstr "生产订单"
 
 #: lib/enums/ModelInformation.tsx:155
 #: lib/enums/Roles.tsx:36
-#: src/defaults/actions.tsx:182
+#: src/defaults/actions.tsx:193
 #: src/pages/Index/Settings/SystemSettings.tsx:324
 #: src/pages/build/BuildIndex.tsx:87
 #: src/pages/part/PartDetail.tsx:424
@@ -601,7 +606,7 @@ msgstr "用户"
 
 #: lib/enums/ModelInformation.tsx:277
 #: src/components/nav/NavigationDrawer.tsx:107
-#: src/defaults/actions.tsx:220
+#: src/defaults/actions.tsx:231
 #: src/pages/Index/Settings/AdminCenter/UserManagementPanel.tsx:15
 #: src/pages/core/CoreIndex.tsx:22
 #: src/pages/core/UserDetail.tsx:83
@@ -637,7 +642,7 @@ msgid "Label Template"
 msgstr "标签模板"
 
 #: lib/enums/ModelInformation.tsx:299
-#: src/defaults/actions.tsx:260
+#: src/defaults/actions.tsx:271
 #: src/pages/Index/Settings/AdminCenter/Index.tsx:267
 msgid "Label Templates"
 msgstr "标签模板"
@@ -647,7 +652,7 @@ msgid "Report Template"
 msgstr "报告模板"
 
 #: lib/enums/ModelInformation.tsx:307
-#: src/defaults/actions.tsx:250
+#: src/defaults/actions.tsx:261
 #: src/pages/Index/Settings/AdminCenter/Index.tsx:273
 msgid "Report Templates"
 msgstr "报告模板"
@@ -688,7 +693,7 @@ msgid "Selection Entries"
 msgstr "入选"
 
 #: lib/enums/ModelInformation.tsx:342
-#: src/components/barcodes/BarcodeInput.tsx:122
+#: src/components/barcodes/BarcodeInput.tsx:183
 #: src/components/buttons/StarredToggleButton.tsx:53
 #: src/components/dashboard/DashboardLayout.tsx:309
 #: src/components/editors/NotesEditor.tsx:404
@@ -704,13 +709,15 @@ msgstr "入选"
 #: src/components/nav/NavigationTree.tsx:441
 #: src/components/nav/NotificationDrawer.tsx:259
 #: src/components/nav/SearchDrawer.tsx:614
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:96
+#: src/components/quickcount/QuickCountSharedScanner.tsx:665
 #: src/components/settings/SettingList.tsx:160
 #: src/components/tables/InvenTreeTableHeader.tsx:203
 #: src/components/wizards/ImportPartWizard.tsx:574
 #: src/components/wizards/ImportPartWizard.tsx:719
 #: src/forms/BomForms.tsx:92
-#: src/functions/auth.tsx:686
-#: src/functions/auth.tsx:803
+#: src/functions/auth.tsx:714
+#: src/functions/auth.tsx:831
 #: src/hooks/UseAdminMessages.tsx:58
 #: src/pages/ErrorPage.tsx:11
 #: src/pages/Index/Settings/AccountSettings/MFASettings.tsx:134
@@ -720,6 +727,7 @@ msgstr "入选"
 #: src/pages/Index/Settings/AccountSettings/SecurityContent.tsx:227
 #: src/pages/Index/Settings/AdminCenter/HomePanel.tsx:116
 #: src/pages/part/PartPricingPanel.tsx:71
+#: src/pages/stock/QuickCount.tsx:663
 #: src/states/IconState.tsx:46
 #: src/states/IconState.tsx:76
 #: src/tables/bom/BomTable.tsx:720
@@ -813,98 +821,102 @@ msgstr "处理成功"
 #~ msgid "Title"
 #~ msgstr "Title"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:210
-#: src/components/barcodes/BarcodeCameraInput.tsx:312
+#: src/components/barcodes/BarcodeCameraInput.tsx:464
+#: src/components/barcodes/BarcodeCameraInput.tsx:688
 msgid "Error while scanning"
 msgstr "扫描时出错"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:275
+#: src/components/barcodes/BarcodeCameraInput.tsx:534
 msgid "Flashlight"
 msgstr "手电筒"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:276
+#: src/components/barcodes/BarcodeCameraInput.tsx:535
 msgid "Flashlight control is not supported on this device"
 msgstr "此设备不支持手电筒控制"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:327
+#: src/components/barcodes/BarcodeCameraInput.tsx:715
+#: src/components/barcodes/BarcodeCameraInput.tsx:725
 msgid "Error while stopping"
 msgstr "停止时出错"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:374
+#: src/components/barcodes/BarcodeCameraInput.tsx:771
 msgid "Start scanning by selecting a camera and pressing the play button."
 msgstr "选择相机并按播放按钮开始扫描。"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:392
-#: src/components/barcodes/BarcodeCameraInput.tsx:399
+#: src/components/barcodes/BarcodeCameraInput.tsx:789
+#: src/components/barcodes/BarcodeCameraInput.tsx:796
 msgid "Turn off flashlight"
 msgstr "关闭手电筒"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:392
-#: src/components/barcodes/BarcodeCameraInput.tsx:399
+#: src/components/barcodes/BarcodeCameraInput.tsx:789
+#: src/components/barcodes/BarcodeCameraInput.tsx:796
 msgid "Turn on flashlight"
 msgstr "打开手电筒"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:411
+#: src/components/barcodes/BarcodeCameraInput.tsx:808
 msgid "Stop scanning"
 msgstr "停止扫描"
 
-#: src/components/barcodes/BarcodeCameraInput.tsx:421
+#: src/components/barcodes/BarcodeCameraInput.tsx:818
 msgid "Start scanning"
 msgstr "开始扫描"
 
-#: src/components/barcodes/BarcodeInput.tsx:35
+#: src/components/barcodes/BarcodeInput.tsx:66
 #: src/tables/general/BarcodeScanTable.tsx:58
 #: src/tables/settings/BarcodeScanHistoryTable.tsx:66
 msgid "Barcode"
 msgstr "条形码"
 
-#: src/components/barcodes/BarcodeInput.tsx:36
+#: src/components/barcodes/BarcodeInput.tsx:67
 #: src/components/barcodes/BarcodeKeyboardInput.tsx:18
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:75
+#: src/components/quickcount/QuickCountSharedScanner.tsx:575
+#: src/components/quickcount/QuickCountSharedScanner.tsx:674
 #: src/defaults/actions.tsx:173
 msgid "Scan"
 msgstr "扫描"
 
-#: src/components/barcodes/BarcodeInput.tsx:61
+#: src/components/barcodes/BarcodeInput.tsx:95
 msgid "Camera Input"
 msgstr "摄像头输入"
 
-#: src/components/barcodes/BarcodeInput.tsx:71
+#: src/components/barcodes/BarcodeInput.tsx:105
 msgid "Scanner Input"
 msgstr "扫描仪输入"
 
-#: src/components/barcodes/BarcodeInput.tsx:113
+#: src/components/barcodes/BarcodeInput.tsx:174
 msgid "Barcode Data"
 msgstr "条形码数据"
 
-#: src/components/barcodes/BarcodeInput.tsx:117
+#: src/components/barcodes/BarcodeInput.tsx:178
 msgid "No barcode data"
 msgstr "无条形码数据"
 
-#: src/components/barcodes/BarcodeInput.tsx:118
+#: src/components/barcodes/BarcodeInput.tsx:179
 msgid "Scan or enter barcode data"
 msgstr "扫描或输入条形码数据"
 
-#: src/components/barcodes/BarcodeKeyboardInput.tsx:63
+#: src/components/barcodes/BarcodeKeyboardInput.tsx:68
 msgid "Enter barcode data"
 msgstr "输入条形码数据"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:59
-#: src/components/buttons/ScanButton.tsx:58
-#: src/components/nav/NavigationDrawer.tsx:124
+#: src/components/barcodes/BarcodeScanDialog.tsx:63
+#: src/components/buttons/ScanButton.tsx:64
+#: src/components/nav/NavigationDrawer.tsx:134
 #: src/forms/PurchaseOrderForms.tsx:604
 #: src/forms/PurchaseOrderForms.tsx:760
 msgid "Scan Barcode"
 msgstr "扫描条形码"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:132
+#: src/components/barcodes/BarcodeScanDialog.tsx:142
 msgid "No matching item found"
 msgstr "未找到匹配的项目"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:161
+#: src/components/barcodes/BarcodeScanDialog.tsx:171
 msgid "Barcode does not match the expected model type"
 msgstr "条形码与预期型号不匹配"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:172
+#: src/components/barcodes/BarcodeScanDialog.tsx:182
 #: src/components/editors/NotesEditor.tsx:395
 #: src/components/forms/ApiForm.tsx:605
 #: src/components/wizards/ImportPartWizard.tsx:566
@@ -917,16 +929,17 @@ msgstr "条形码与预期型号不匹配"
 msgid "Success"
 msgstr "操作成功"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:182
+#: src/components/barcodes/BarcodeScanDialog.tsx:192
 msgid "Failed to handle barcode"
 msgstr "条形码处理失败"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:198
+#: src/components/barcodes/BarcodeScanDialog.tsx:208
 #: src/pages/Index/Scan.tsx:141
+#: src/pages/stock/QuickCount.tsx:320
 msgid "Failed to scan barcode"
 msgstr "扫描条形码失败"
 
-#: src/components/barcodes/BarcodeScanDialog.tsx:220
+#: src/components/barcodes/BarcodeScanDialog.tsx:242
 msgid "Keep dialog open for multiple scans"
 msgstr "保持弹窗打开以便连续扫描"
 
@@ -1092,7 +1105,7 @@ msgstr "您将被重定向到提供商进行进一步操作。"
 #~ msgid "Open Barcode Scanner"
 #~ msgstr "Open Barcode Scanner"
 
-#: src/components/buttons/ScanButton.tsx:48
+#: src/components/buttons/ScanButton.tsx:54
 msgid "Open barcode scanner"
 msgstr "打开条码扫描器"
 
@@ -1272,199 +1285,199 @@ msgstr "没有可用组件"
 msgid "There are no more widgets available for the dashboard"
 msgstr "面板没有更多的组件"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:32
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:33
 msgid "Subscribed Parts"
 msgstr "已订购零件"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:33
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:34
 msgid "Show the number of parts which you have subscribed to"
 msgstr "显示订阅的零件数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:39
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:40
 msgid "Subscribed Categories"
 msgstr "已订阅类别"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:40
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:41
 msgid "Show the number of part categories which you have subscribed to"
 msgstr "显示订阅的零件类别数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:49
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:50
 msgid "Invalid BOMs"
 msgstr "无效物料清单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:50
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:51
 msgid "Assemblies requiring bill of materials validation"
 msgstr "需要物料清单验证的装配件"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:61
 #: src/components/dashboard/DashboardWidgetLibrary.tsx:62
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:63
 msgid "Latest parts"
 msgstr "最新零件"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:70
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:71
 #: src/tables/part/PartTableFilters.tsx:79
 msgid "Low Stock"
 msgstr "低库存"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:72
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:73
 msgid "Show the number of parts which are low on stock"
 msgstr "显示低库存的零件数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:81
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:82
 #: src/tables/part/PartTableFilters.tsx:85
 msgid "High Stock"
 msgstr "高库存"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:83
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:84
 msgid "Show the number of parts which have excess stock"
 msgstr "显示库存过剩的零件数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:92
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:93
 msgid "Required for Build Orders"
 msgstr "生产订单所需的"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:94
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:95
 msgid "Show parts which are required for active build orders"
 msgstr "显示当前生产订单所需的零件"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:100
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:101
 msgid "Expired Stock Items"
 msgstr "已过期库存项"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:102
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:103
 msgid "Show the number of stock items which have expired"
 msgstr "显示已过期的库存项"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:109
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:110
 msgid "Stale Stock Items"
 msgstr "过期库存项"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:111
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:112
 msgid "Show the number of stock items which are stale"
 msgstr "显示过期库存项"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:117
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:118
 msgid "Active Build Orders"
 msgstr "启用的生产订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:119
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:120
 msgid "Show the number of build orders which are currently active"
 msgstr "显示当前启用的生产订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:124
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:125
 msgid "Overdue Build Orders"
 msgstr "逾期的生产订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:126
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:127
 msgid "Show the number of build orders which are overdue"
 msgstr "显示逾期的生产订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:132
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:133
 msgid "Assigned Build Orders"
 msgstr "已分配的生产订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:134
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:135
 msgid "Show the number of build orders which are assigned to you"
 msgstr "显示分配给您的生产订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:140
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:141
 msgid "Active Sales Orders"
 msgstr "活动的销售订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:142
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:143
 msgid "Show the number of sales orders which are currently active"
 msgstr "显示当前活动的销售订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:147
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:148
 msgid "Overdue Sales Orders"
 msgstr "逾期的销售订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:149
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:150
 msgid "Show the number of sales orders which are overdue"
 msgstr "显示逾期的销售订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:155
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:156
 msgid "Assigned Sales Orders"
 msgstr "已分配的销售订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:157
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:158
 msgid "Show the number of sales orders which are assigned to you"
 msgstr "显示分配给您的销售订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:163
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:164
 #: src/pages/sales/SalesIndex.tsx:137
 msgid "Pending Shipments"
 msgstr "待处理发货单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:165
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:166
 msgid "Show the number of pending sales order shipments"
 msgstr "显示待处理销售订单的发货数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:170
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:171
 msgid "Active Purchase Orders"
 msgstr "活跃的采购订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:172
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:173
 msgid "Show the number of purchase orders which are currently active"
 msgstr "显示当前活跃的采购订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:177
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:178
 msgid "Overdue Purchase Orders"
 msgstr "逾期的采购订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:179
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:180
 msgid "Show the number of purchase orders which are overdue"
 msgstr "显示逾期的采购订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:185
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:186
 msgid "Assigned Purchase Orders"
 msgstr "已分配的采购订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:187
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:188
 msgid "Show the number of purchase orders which are assigned to you"
 msgstr "显示分配给您的采购订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:193
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:194
 msgid "Active Return Orders"
 msgstr "活跃的退货订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:195
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:196
 msgid "Show the number of return orders which are currently active"
 msgstr "显示当前活跃的退货订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:200
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:201
 msgid "Overdue Return Orders"
 msgstr "逾期退货订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:202
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:203
 msgid "Show the number of return orders which are overdue"
 msgstr "显示逾期的退货订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:208
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:209
 msgid "Assigned Return Orders"
 msgstr "已分配的退货订单"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:210
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:211
 msgid "Show the number of return orders which are assigned to you"
 msgstr "显示分配给您的退货订单数量"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:239
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:240
 #: src/components/dashboard/widgets/GetStartedWidget.tsx:15
 #: src/defaults/links.tsx:98
 msgid "Getting Started"
 msgstr "快速上手"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:240
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:241
 #: src/defaults/links.tsx:101
 msgid "Getting started with InvenTree"
 msgstr "开始使用 InvenTree"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:248
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:249
 #: src/components/dashboard/widgets/NewsWidget.tsx:123
 msgid "News Updates"
 msgstr "最新消息"
 
-#: src/components/dashboard/DashboardWidgetLibrary.tsx:249
+#: src/components/dashboard/DashboardWidgetLibrary.tsx:250
 msgid "The latest news from InvenTree"
 msgstr "来自 InvenTree 的最新消息"
 
@@ -1515,6 +1528,26 @@ msgstr "没有未读新闻项目"
 #: src/components/dashboard/widgets/OrderHistoryWidget.tsx:118
 #~ msgid "Display number of completed {models} per month"
 #~ msgstr "Display number of completed {models} per month"
+
+#: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:15
+msgid "Scan parts, locations, and order barcodes on one screen."
+msgstr ""
+
+#: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:21
+msgid "Open Quick Count"
+msgstr ""
+
+#: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:40
+#: src/components/nav/NavigationDrawer.tsx:124
+#: src/defaults/actions.tsx:184
+#: src/pages/stock/QuickCount.tsx:1001
+#: src/pages/stock/QuickCount.tsx:1014
+msgid "Quick Count"
+msgstr ""
+
+#: src/components/dashboard/widgets/QuickCountDashboardWidget.tsx:41
+msgid "Shop floor part scanner for cycle counts"
+msgstr ""
 
 #: src/components/dashboard/widgets/StocktakeDashboardWidget.tsx:15
 msgid "Generating Stocktake Report"
@@ -1648,7 +1681,7 @@ msgstr "上传错误"
 
 #: src/components/details/DetailsImage.tsx:300
 #: src/components/forms/fields/AutoFillRightSection.tsx:34
-#: src/components/forms/fields/TreeField.tsx:314
+#: src/components/forms/fields/TreeField.tsx:322
 msgid "Clear"
 msgstr "清除"
 
@@ -2173,85 +2206,85 @@ msgstr "更新"
 #~ msgid "Mail delivery successfull"
 #~ msgstr "Mail delivery successfull"
 
-#: src/components/forms/AuthenticationForm.tsx:73
+#: src/components/forms/AuthenticationForm.tsx:78
 msgid "Login successful"
 msgstr "登录成功"
 
-#: src/components/forms/AuthenticationForm.tsx:74
+#: src/components/forms/AuthenticationForm.tsx:79
 msgid "Logged in successfully"
 msgstr "登录成功"
 
-#: src/components/forms/AuthenticationForm.tsx:81
-#: src/components/forms/AuthenticationForm.tsx:89
-#: src/functions/auth.tsx:144
-#: src/functions/auth.tsx:153
+#: src/components/forms/AuthenticationForm.tsx:86
+#: src/components/forms/AuthenticationForm.tsx:94
+#: src/functions/auth.tsx:148
+#: src/functions/auth.tsx:157
 msgid "Login failed"
 msgstr "登录失败"
 
-#: src/components/forms/AuthenticationForm.tsx:82
-#: src/components/forms/AuthenticationForm.tsx:90
-#: src/components/forms/AuthenticationForm.tsx:106
-#: src/functions/auth.tsx:130
-#: src/functions/auth.tsx:359
-#: src/pages/Auth/ProviderSignup.tsx:103
+#: src/components/forms/AuthenticationForm.tsx:87
+#: src/components/forms/AuthenticationForm.tsx:95
+#: src/components/forms/AuthenticationForm.tsx:111
+#: src/functions/auth.tsx:134
+#: src/functions/auth.tsx:387
+#: src/pages/Auth/ProviderSignup.tsx:105
 msgid "Check your input and try again."
 msgstr "请检查您的输入并重试。"
 
-#: src/components/forms/AuthenticationForm.tsx:100
-#: src/functions/auth.tsx:369
+#: src/components/forms/AuthenticationForm.tsx:105
+#: src/functions/auth.tsx:397
 msgid "Mail delivery successful"
 msgstr "邮件发送成功"
 
-#: src/components/forms/AuthenticationForm.tsx:101
+#: src/components/forms/AuthenticationForm.tsx:106
 msgid "Check your inbox for the login link. If you have an account, you will receive a login link. Check in spam too."
 msgstr "请检查您的收件箱以查看登录链接。如果您有账户，您将收到登录链接。如未收到，请检查邮箱垃圾箱。"
 
-#: src/components/forms/AuthenticationForm.tsx:105
+#: src/components/forms/AuthenticationForm.tsx:110
 msgid "Mail delivery failed"
 msgstr "邮件发送失败"
 
-#: src/components/forms/AuthenticationForm.tsx:125
+#: src/components/forms/AuthenticationForm.tsx:130
 msgid "Or continue with other methods"
 msgstr "或继续使用其他方法"
 
 #: src/components/forms/AuthenticationForm.tsx:136
-#: src/components/forms/AuthenticationForm.tsx:296
-#: src/pages/Auth/ProviderSignup.tsx:129
+#~ msgid "I will use username and password"
+#~ msgstr "I will use username and password"
+
+#: src/components/forms/AuthenticationForm.tsx:141
+#: src/components/forms/AuthenticationForm.tsx:305
+#: src/pages/Auth/ProviderSignup.tsx:131
 #: src/pages/Index/Settings/AccountSettings/AccountDetailPanel.tsx:65
 #: src/pages/core/UserDetailsPanel.tsx:23
 #: src/tables/settings/GroupTable.tsx:178
 msgid "Username"
 msgstr "用户名"
 
-#: src/components/forms/AuthenticationForm.tsx:136
-#~ msgid "I will use username and password"
-#~ msgstr "I will use username and password"
-
-#: src/components/forms/AuthenticationForm.tsx:138
-#: src/components/forms/AuthenticationForm.tsx:298
-#: src/pages/Auth/ProviderSignup.tsx:131
+#: src/components/forms/AuthenticationForm.tsx:143
+#: src/components/forms/AuthenticationForm.tsx:307
+#: src/pages/Auth/ProviderSignup.tsx:133
 msgid "Your username"
 msgstr "你的用户名"
 
-#: src/components/forms/AuthenticationForm.tsx:143
-#: src/components/forms/AuthenticationForm.tsx:311
+#: src/components/forms/AuthenticationForm.tsx:148
+#: src/components/forms/AuthenticationForm.tsx:320
 #: src/components/modals/ReauthenticateModal.tsx:187
 #: src/pages/Auth/ResetPassword.tsx:34
 msgid "Password"
 msgstr "密码"
 
-#: src/components/forms/AuthenticationForm.tsx:145
-#: src/components/forms/AuthenticationForm.tsx:313
+#: src/components/forms/AuthenticationForm.tsx:150
+#: src/components/forms/AuthenticationForm.tsx:322
 msgid "Your password"
 msgstr "您的密码"
 
-#: src/components/forms/AuthenticationForm.tsx:164
+#: src/components/forms/AuthenticationForm.tsx:168
 msgid "Reset password"
 msgstr "重置密码"
 
-#: src/components/forms/AuthenticationForm.tsx:173
-#: src/components/forms/AuthenticationForm.tsx:303
-#: src/pages/Auth/ProviderSignup.tsx:135
+#: src/components/forms/AuthenticationForm.tsx:177
+#: src/components/forms/AuthenticationForm.tsx:312
+#: src/pages/Auth/ProviderSignup.tsx:137
 #: src/pages/Auth/Reset.tsx:17
 #: src/pages/Index/Settings/AdminCenter/Index.tsx:156
 #: src/pages/core/UserDetailsPanel.tsx:46
@@ -2259,75 +2292,75 @@ msgstr "重置密码"
 msgid "Email"
 msgstr "邮箱"
 
-#: src/components/forms/AuthenticationForm.tsx:174
+#: src/components/forms/AuthenticationForm.tsx:178
 #: src/pages/Auth/Reset.tsx:18
 msgid "We will send you a link to login - if you are registered"
 msgstr "我们将向您发送登录链接 - 如果您已注册"
 
-#: src/components/forms/AuthenticationForm.tsx:190
+#: src/components/forms/AuthenticationForm.tsx:198
 msgid "Send me an email"
 msgstr "给我发一封电子邮件"
 
-#: src/components/forms/AuthenticationForm.tsx:192
+#: src/components/forms/AuthenticationForm.tsx:200
 msgid "Use username and password"
 msgstr "使用用户名和密码"
 
-#: src/components/forms/AuthenticationForm.tsx:201
+#: src/components/forms/AuthenticationForm.tsx:210
 msgid "Log In"
 msgstr "登录"
 
-#: src/components/forms/AuthenticationForm.tsx:203
+#: src/components/forms/AuthenticationForm.tsx:212
 #: src/pages/Auth/Reset.tsx:26
 msgid "Send Email"
 msgstr "发送电子邮件"
 
-#: src/components/forms/AuthenticationForm.tsx:239
+#: src/components/forms/AuthenticationForm.tsx:248
 msgid "Passwords do not match"
 msgstr "密码不匹配"
 
-#: src/components/forms/AuthenticationForm.tsx:256
+#: src/components/forms/AuthenticationForm.tsx:265
 msgid "Registration successful"
 msgstr "注册成功"
 
-#: src/components/forms/AuthenticationForm.tsx:257
+#: src/components/forms/AuthenticationForm.tsx:266
 msgid "Please confirm your email address to complete the registration"
 msgstr "请确认您的电子邮件地址以完成注册"
 
-#: src/components/forms/AuthenticationForm.tsx:280
+#: src/components/forms/AuthenticationForm.tsx:289
 msgid "Input error"
 msgstr "输入错误"
 
-#: src/components/forms/AuthenticationForm.tsx:281
+#: src/components/forms/AuthenticationForm.tsx:290
 msgid "Check your input and try again. "
 msgstr "请检查您的输入并重试 "
 
-#: src/components/forms/AuthenticationForm.tsx:305
+#: src/components/forms/AuthenticationForm.tsx:314
 msgid "This will be used for a confirmation"
 msgstr "此将用于确认"
 
-#: src/components/forms/AuthenticationForm.tsx:318
+#: src/components/forms/AuthenticationForm.tsx:327
 msgid "Password repeat"
 msgstr "密码重复"
 
-#: src/components/forms/AuthenticationForm.tsx:320
+#: src/components/forms/AuthenticationForm.tsx:329
 msgid "Repeat password"
 msgstr "再次输入密码"
 
-#: src/components/forms/AuthenticationForm.tsx:332
+#: src/components/forms/AuthenticationForm.tsx:341
 #: src/pages/Auth/Login.tsx:136
 #: src/pages/Auth/Register.tsx:13
 msgid "Register"
 msgstr "注册"
 
-#: src/components/forms/AuthenticationForm.tsx:338
+#: src/components/forms/AuthenticationForm.tsx:347
 msgid "Or use SSO"
 msgstr "或使用 SSO"
 
-#: src/components/forms/AuthenticationForm.tsx:348
+#: src/components/forms/AuthenticationForm.tsx:357
 msgid "Registration not active"
 msgstr "注册未启用"
 
-#: src/components/forms/AuthenticationForm.tsx:349
+#: src/components/forms/AuthenticationForm.tsx:358
 msgid "This might be related to missing mail settings or could be a deliberate decision."
 msgstr "可能原因：邮件设置缺失或人为设定。"
 
@@ -2431,8 +2464,8 @@ msgid "API Version"
 msgstr "API 版本"
 
 #: src/components/forms/InstanceOptions.tsx:143
-#: src/components/nav/NavigationDrawer.tsx:194
-#: src/defaults/actions.tsx:230
+#: src/components/nav/NavigationDrawer.tsx:204
+#: src/defaults/actions.tsx:241
 #: src/pages/Index/Settings/AdminCenter/Index.tsx:298
 #: src/pages/Index/Settings/AdminCenter/PluginManagementPanel.tsx:56
 #: src/pages/Index/Settings/SystemSettings.tsx:399
@@ -2529,25 +2562,25 @@ msgstr "选择包"
 msgid "{0} icons"
 msgstr "{0} 个图标"
 
-#: src/components/forms/fields/RelatedModelField.tsx:563
+#: src/components/forms/fields/RelatedModelField.tsx:647
 #: src/components/modals/AboutInvenTreeModal.tsx:92
 #: src/pages/Index/Settings/AccountSettings/SecurityContent.tsx:426
 msgid "Loading"
 msgstr "正在加载"
 
-#: src/components/forms/fields/RelatedModelField.tsx:565
-#: src/components/forms/fields/TreeField.tsx:419
+#: src/components/forms/fields/RelatedModelField.tsx:649
+#: src/components/forms/fields/TreeField.tsx:448
 #: src/components/nav/NavigationTree.tsx:446
 msgid "No results found"
 msgstr "未找到结果"
 
-#: src/components/forms/fields/RelatedModelField.tsx:617
+#: src/components/forms/fields/RelatedModelField.tsx:701
 #: src/tables/general/AuditLogTable.tsx:659
 #: src/tables/general/BarcodeScanTable.tsx:38
 msgid "Item"
 msgstr "项目"
 
-#: src/components/forms/fields/RelatedModelField.tsx:618
+#: src/components/forms/fields/RelatedModelField.tsx:702
 msgid "Create New {model}"
 msgstr "创建新的 {model}"
 
@@ -2563,28 +2596,28 @@ msgstr "无可用条目"
 msgid "Add new row"
 msgstr "添加新行"
 
-#: src/components/forms/fields/TreeField.tsx:330
+#: src/components/forms/fields/TreeField.tsx:338
 #: src/components/render/Instance.tsx:147
 #: src/components/render/ModelHoverCard.tsx:73
 #: src/components/tables/InvenTreeTable.tsx:1276
 msgid "View details"
 msgstr "查看详情"
 
-#: src/components/forms/fields/TreeField.tsx:413
+#: src/components/forms/fields/TreeField.tsx:421
 msgid "Select..."
 msgstr "选择..."
 
-#: src/components/forms/fields/TreeField.tsx:419
+#: src/components/forms/fields/TreeField.tsx:448
 #: src/components/wizards/ImportPartWizard.tsx:221
 #: src/forms/StockForms.tsx:1324
 msgid "Loading..."
 msgstr "正在加载..."
 
-#: src/components/forms/fields/TreeField.tsx:445
+#: src/components/forms/fields/TreeField.tsx:474
 msgid "Collapse"
 msgstr "折叠"
 
-#: src/components/forms/fields/TreeField.tsx:445
+#: src/components/forms/fields/TreeField.tsx:474
 msgid "Expand"
 msgstr "展开"
 
@@ -2662,7 +2695,7 @@ msgstr "处理数据中"
 #: src/components/importer/ImporterColumnSelector.tsx:309
 #: src/components/items/ErrorItem.tsx:11
 #: src/functions/api.tsx:75
-#: src/functions/auth.tsx:422
+#: src/functions/auth.tsx:450
 msgid "An error occurred"
 msgstr "发生错误"
 
@@ -2990,6 +3023,7 @@ msgstr "更改"
 
 #: src/components/items/RoleTable.tsx:149
 #: src/forms/StockForms.tsx:1691
+#: src/pages/stock/QuickCount.tsx:950
 #: src/tables/stock/StockItemTestResultTable.tsx:372
 msgid "Add"
 msgstr "添加"
@@ -3395,7 +3429,7 @@ msgstr "可使用设备摄像头或手持扫码枪快速扫描条码。"
 
 #: src/components/nav/FirstUseTour.tsx:83
 #: src/components/nav/Header.tsx:212
-#: src/components/nav/NavigationDrawer.tsx:136
+#: src/components/nav/NavigationDrawer.tsx:146
 #: src/components/nav/NotificationDrawer.tsx:205
 #: src/pages/Index/Settings/SystemSettings.tsx:155
 #: src/pages/Index/Settings/UserSettings.tsx:113
@@ -3410,7 +3444,7 @@ msgstr "通知会根据实例设置和用户设置通过多种渠道送达。存
 
 #: src/components/nav/FirstUseTour.tsx:88
 #: src/components/nav/MainMenu.tsx:79
-#: src/components/nav/NavigationDrawer.tsx:182
+#: src/components/nav/NavigationDrawer.tsx:192
 #: src/pages/Index/Settings/AdminCenter/EmailManagementPanel.tsx:21
 #: src/pages/Index/Settings/AdminCenter/UserManagementPanel.tsx:39
 msgid "Settings"
@@ -3422,7 +3456,7 @@ msgstr "通过主菜单可进入首选项和系统级设置，可用选项取决
 
 #: src/components/nav/FirstUseTour.tsx:96
 #: src/components/nav/MainMenu.tsx:87
-#: src/components/nav/NavigationDrawer.tsx:142
+#: src/components/nav/NavigationDrawer.tsx:152
 #: src/components/nav/SettingsHeader.tsx:40
 #: src/defaults/actions.tsx:106
 #: src/pages/Index/Settings/UserSettings.tsx:152
@@ -3436,9 +3470,9 @@ msgstr "用户设置菜单用于配置个人首选项和账户设置，其中也
 
 #: src/components/nav/FirstUseTour.tsx:104
 #: src/components/nav/MainMenu.tsx:105
-#: src/components/nav/NavigationDrawer.tsx:155
+#: src/components/nav/NavigationDrawer.tsx:165
 #: src/components/nav/SettingsHeader.tsx:42
-#: src/defaults/actions.tsx:200
+#: src/defaults/actions.tsx:211
 #: src/pages/Index/Settings/AdminCenter/Index.tsx:380
 #: src/pages/Index/Settings/AdminCenter/Index.tsx:385
 msgid "Admin Center"
@@ -3525,9 +3559,9 @@ msgstr "无结果..."
 #~ msgstr "Switch to pseudo language"
 
 #: src/components/nav/MainMenu.tsx:95
-#: src/components/nav/NavigationDrawer.tsx:148
+#: src/components/nav/NavigationDrawer.tsx:158
 #: src/components/nav/SettingsHeader.tsx:41
-#: src/defaults/actions.tsx:191
+#: src/defaults/actions.tsx:202
 #: src/pages/Index/Settings/SystemSettings.tsx:418
 #: src/pages/Index/Settings/SystemSettings.tsx:423
 msgid "System Settings"
@@ -3601,11 +3635,11 @@ msgstr "采购"
 msgid "Sales"
 msgstr "销售"
 
-#: src/components/nav/NavigationDrawer.tsx:177
+#: src/components/nav/NavigationDrawer.tsx:187
 msgid "Navigation"
 msgstr "导航栏"
 
-#: src/components/nav/NavigationDrawer.tsx:205
+#: src/components/nav/NavigationDrawer.tsx:215
 msgid "About"
 msgstr "关于"
 
@@ -3994,6 +4028,574 @@ msgstr "该模型暂无预览。"
 msgid "Shipment"
 msgstr "发货"
 
+#: src/components/quickcount/QuickCountCameraPreview.tsx:32
+msgid "Camera access was blocked. Allow camera permission in your browser settings, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:35
+msgid "No camera was found on this device. Connect a camera or use another input, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:38
+msgid "The camera is in use by another app or could not start. Close other apps using the camera, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:44
+msgid "This camera could not match the requested settings. Tap Retry to try again with basic video."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:47
+#: src/components/quickcount/QuickCountCameraPreview.tsx:200
+msgid "Could not start the camera preview. Check permission and connection, then tap Retry."
+msgstr ""
+
+#: src/components/quickcount/QuickCountCameraPreview.tsx:426
+msgid "Retry"
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:44
+msgid "No matching parts found for this search."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:47
+msgid "Matching parts exist, but none have in-stock quantity on hand."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:50
+msgid "No in-stock items are tagged with this MO/SO."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:52
+msgid "This location has no in-stock items."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:54
+msgid "No stock location matches this name."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:58
+msgid "Multiple locations match this name. Use the exact name from InvenTree."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:61
+msgid "This is a parent location and does not hold stock directly."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:91
+msgid "Type a value to search."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:102
+msgid "Find search failed. Try again."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:130
+msgid "Type to search in-stock bins by part number, MO/SO, or location. Tap a row to open Quick Count for that bin."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:141
+msgid "Part number"
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:142
+#: src/components/quickcount/QuickCountFindPanel.tsx:154
+#: src/components/quickcount/QuickCountPlacardChecklist.tsx:64
+msgid "MO/SO"
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:143
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:356
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:379
+#: src/components/quickcount/QuickCountPlacardChecklist.tsx:62
+#: src/components/render/Stock.tsx:37
+#: src/components/render/Stock.tsx:112
+#: src/components/render/Stock.tsx:137
+#: src/components/tables/ColumnRenderers.tsx:378
+#: src/components/tables/ColumnRenderers.tsx:387
+#: src/components/tables/Filter.tsx:531
+#: src/forms/BuildForms.tsx:1007
+#: src/forms/PurchaseOrderForms.tsx:793
+#: src/forms/StockForms.tsx:691
+#: src/forms/StockForms.tsx:729
+#: src/forms/StockForms.tsx:1531
+#: src/forms/StockForms.tsx:1576
+#: src/forms/StockForms.tsx:1642
+#: src/forms/StockForms.tsx:1688
+#: src/forms/StockForms.tsx:1727
+#: src/forms/StockForms.tsx:1776
+#: src/forms/StockForms.tsx:1843
+#: src/forms/StockForms.tsx:1890
+#: src/forms/StockForms.tsx:1934
+#: src/pages/Index/Settings/AccountSettings/AccountDetailPanel.tsx:93
+#: src/pages/core/UserDetailsPanel.tsx:136
+#: src/pages/stock/QuickCount.tsx:829
+#: src/pages/stock/StockDetailsPanel.tsx:234
+#: src/tables/general/AuditLogTable.tsx:313
+msgid "Location"
+msgstr "位置"
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:152
+#: src/tables/part/PartBuildAllocationsTable.tsx:74
+msgid "Part IPN"
+msgstr "零件的内部零件号"
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:155
+msgid "Location name"
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:187
+msgid "Showing the first 200 matches. Narrow your search if needed."
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:243
+msgid "No MO/SO"
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:248
+msgid "Pending review"
+msgstr ""
+
+#: src/components/quickcount/QuickCountFindPanel.tsx:253
+msgid "Mock"
+msgstr ""
+
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:15
+msgid "Scan source location with the barcode scanner above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:18
+msgid "Scan destination location with the barcode scanner above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:21
+#: src/components/quickcount/QuickCountSharedScanner.tsx:438
+msgid "Scan location with the barcode scanner above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:24
+#: src/components/quickcount/QuickCountSharedScanner.tsx:433
+msgid "Scan part IPN with the barcode scanner above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:27
+#: src/components/quickcount/QuickCountSharedScanner.tsx:435
+msgid "Scan MO/SO with the barcode scanner above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:61
+#: src/components/quickcount/QuickCountSharedScanner.tsx:554
+#: src/components/quickcount/QuickCountSharedScanner.tsx:559
+msgid "Barcode / QR Scanner"
+msgstr ""
+
+#: src/components/quickcount/QuickCountInlineBarcodeScanner.tsx:88
+msgid "Scan location barcodes or QR codes with the live scanner above, or use a handheld wedge scanner in the input field."
+msgstr ""
+
+#: src/components/quickcount/QuickCountLocationField.tsx:60
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:167
+msgid "Location not found"
+msgstr ""
+
+#: src/components/quickcount/QuickCountLocationField.tsx:75
+msgid "Scan the location label (or type code and press Enter)"
+msgstr ""
+
+#: src/components/quickcount/QuickCountLocationField.tsx:104
+msgid "Stock location"
+msgstr "Stock location"
+
+#: src/components/quickcount/QuickCountLocationField.tsx:107
+msgid "Location not read from placard — type or scan"
+msgstr ""
+
+#: src/components/quickcount/QuickCountLocationField.tsx:122
+msgid "Scan location at top camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountManualPartField.tsx:68
+#: src/components/quickcount/QuickCountManualPartField.tsx:86
+#: src/components/quickcount/QuickCountManualPartField.tsx:89
+#: src/components/quickcount/QuickCountPartField.tsx:63
+msgid "Part not found — check IPN"
+msgstr ""
+
+#: src/components/quickcount/QuickCountManualPartField.tsx:104
+msgid "Search by name or IPN, or type an unknown IPN and press Enter"
+msgstr ""
+
+#: src/components/quickcount/QuickCountManualPartField.tsx:114
+msgid "Use {ipn} (not in database — flag for review)"
+msgstr ""
+
+#: src/components/quickcount/QuickCountManualPartField.tsx:125
+msgid "Part not read from placard — search or type IPN"
+msgstr ""
+
+#: src/components/quickcount/QuickCountManualPartField.tsx:130
+msgid "Unmatched IPN: {unknownPartIpn} (add only, or pick a part from search)"
+msgstr ""
+
+#: src/components/quickcount/QuickCountManualPartField.tsx:145
+#: src/components/quickcount/QuickCountPartField.tsx:102
+msgid "Scan part at top camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:46
+msgid "Source and destination must be different locations."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:48
+msgid "This location has no in-stock items to move."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:50
+msgid "The destination is a parent location and cannot hold stock directly."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:54
+msgid "Location not found."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:56
+msgid "You do not have permission to view stock for this move."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:58
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:253
+msgid "Could not load move preview."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:252
+msgid "Move location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:299
+msgid "You do not have permission to transfer stock."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:314
+msgid "Move failed"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:315
+msgid "Stock transfer did not complete."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:325
+msgid "Scan the source location barcode or QR code, then the destination. Review the list before confirming — only items stored directly in the source bin move (not sub-locations)."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:345
+msgid "1. Source location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:351
+msgid "Scan source at barcode scanner"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:368
+msgid "2. Destination location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:374
+msgid "Scan destination at barcode scanner"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:385
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:450
+msgid "Start over"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:396
+msgid "3. Confirm move"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:402
+msgid "Loading items…"
+msgstr ""
+
+#. placeholder {0}: locationLabel(preview.source)
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:409
+msgid "From: {0}"
+msgstr ""
+
+#. placeholder {0}: locationLabel(preview.destination)
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:412
+msgid "To: {0}"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:417
+msgid "Cannot move"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:423
+msgid "Sub-locations"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:424
+msgid "Stock in child locations below this bin is not included in this move:"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:432
+msgid "items"
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:460
+#: src/forms/StockForms.tsx:1534
+msgid "Move"
+msgstr "移动"
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:465
+msgid "Transferring stock requires stock change permission."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:475
+msgid "Move complete"
+msgstr ""
+
+#. placeholder {0}: result.moved_stock_row_count ?? 0
+#. placeholder {1}: result.distinct_part_count ?? 0
+#. placeholder {2}: locationLabel(result.source)
+#. placeholder {3}: locationLabel(result.destination)
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:478
+msgid "Moved {0} stock row(s) ({1} part type(s)) from {2} to {3}."
+msgstr ""
+
+#: src/components/quickcount/QuickCountMoveLocationPanel.tsx:486
+msgid "Move another location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:56
+msgid "Not an order barcode"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:66
+msgid "MO/SO Number"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:69
+msgid "MO/SO not read from placard — type or scan"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:77
+msgid "Scan order barcode (FAB… / FIT…) or type and press Enter"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:78
+msgid "Order number"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:95
+msgid "Scan MO/SO at top camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:105
+msgid "Read from text — check it"
+msgstr ""
+
+#: src/components/quickcount/QuickCountOrderRefField.tsx:110
+msgid "Read \"{orderRefTextHint}\" — enter MO if correct"
+msgstr ""
+
+#: src/components/quickcount/QuickCountPartField.tsx:73
+msgid "Part (IPN)"
+msgstr ""
+
+#: src/components/quickcount/QuickCountPartField.tsx:76
+msgid "Part not read from placard — type or scan IPN"
+msgstr ""
+
+#: src/components/quickcount/QuickCountPartField.tsx:83
+msgid "No placard? Type part IPN and press Enter"
+msgstr ""
+
+#: src/components/quickcount/QuickCountPartField.tsx:84
+msgid "Part number / IPN"
+msgstr ""
+
+#. placeholder {0}: info.category_name ? ` (${info.category_name})` : ''
+#: src/components/quickcount/QuickCountPendingPartsAdminHint.tsx:43
+msgid "Administrators: <0>review parts awaiting Quick Count approval</0>{0}."
+msgstr ""
+
+#: src/components/quickcount/QuickCountPlacardChecklist.tsx:68
+msgid "Qty"
+msgstr ""
+
+#. placeholder {0}: focusHint === 'placard' ? t`any field` : focusHint
+#: src/components/quickcount/QuickCountPlacardSnapReview.tsx:159
+msgid "Tap a highlighted barcode or drag a box around text to retry reading ({0})."
+msgstr ""
+
+#: src/components/quickcount/QuickCountPlacardSnapReview.tsx:161
+msgid "any field"
+msgstr ""
+
+#: src/components/quickcount/QuickCountPlacardSnapReview.tsx:249
+msgid "Retry selection"
+msgstr ""
+
+#: src/components/quickcount/QuickCountPlacardSnapReview.tsx:258
+msgid "Retake photo"
+msgstr ""
+
+#: src/components/quickcount/QuickCountPlacardSnapReview.tsx:262
+msgid "Next placard"
+msgstr ""
+
+#: src/components/quickcount/QuickCountQuantityField.tsx:25
+msgid "Quantity not read from placard — enter count"
+msgstr ""
+
+#: src/components/quickcount/QuickCountQuantityField.tsx:32
+#: src/components/render/Stock.tsx:100
+#: src/components/wizards/OrderPartsWizard.tsx:395
+#: src/forms/BomForms.tsx:47
+#: src/forms/BuildForms.tsx:310
+#: src/forms/BuildForms.tsx:835
+#: src/forms/BuildForms.tsx:1009
+#: src/forms/PurchaseOrderForms.tsx:1061
+#: src/forms/ReturnOrderForms.tsx:257
+#: src/forms/SalesOrderForms.tsx:456
+#: src/forms/StockForms.tsx:741
+#: src/forms/StockForms.tsx:965
+#: src/forms/StockForms.tsx:1578
+#: src/forms/TransferOrderForms.tsx:260
+#: src/pages/build/BuildIndex.tsx:47
+#: src/pages/part/PartStockHistoryDetail.tsx:63
+#: src/pages/part/PartStockHistoryDetail.tsx:243
+#: src/pages/part/PartStockHistoryDetail.tsx:267
+#: src/pages/part/bom/BomCompare.tsx:33
+#: src/pages/part/bom/BomCompare.tsx:204
+#: src/pages/part/pricing/BomPricingPanel.tsx:115
+#: src/pages/part/pricing/PriceBreakPanel.tsx:89
+#: src/pages/part/pricing/PriceBreakPanel.tsx:173
+#: src/pages/stock/StockDetail.tsx:666
+#: src/pages/stock/StockDetailsPanel.tsx:194
+#: src/tables/build/BuildLineTable.tsx:143
+#: src/tables/general/AuditLogTable.tsx:320
+#: src/tables/part/PartPurchaseOrdersTable.tsx:103
+#: src/tables/part/PartTestResultTable.tsx:282
+#: src/tables/purchasing/PurchaseOrderLineItemTable.tsx:187
+#: src/tables/purchasing/PurchaseOrderLineItemTable.tsx:218
+#: src/tables/purchasing/SupplierPriceBreakTable.tsx:78
+msgid "Quantity"
+msgstr "数量"
+
+#: src/components/quickcount/QuickCountQuantityField.tsx:33
+msgid "Confirm quantity before adding or subtracting stock"
+msgstr ""
+
+#: src/components/quickcount/QuickCountQuantityField.tsx:57
+msgid "Read quantity at top camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:52
+msgid "Snap or scan part IPN — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:53
+msgid "Snap or scan location — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:54
+msgid "Snap or scan source location — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:55
+msgid "Snap or scan destination location — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:56
+msgid "Snap or scan MO/SO — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:57
+msgid "Snap placard to read quantity — camera above"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:355
+msgid "Camera not ready"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:356
+msgid "Allow camera access or try again. The preview timed out."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:374
+msgid "In-page camera snap failed"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:376
+msgid "Use “Use iPad camera app” below if the live preview will not capture."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:377
+msgid "Check camera permission and try again."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:392
+msgid "Camera timed out"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:393
+msgid "Snap took too long. Cancel field scan or try again."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:422
+msgid "Snap placard"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:424
+msgid "Snap location"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:426
+msgid "Snap MO/SO"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:427
+msgid "Snap for quantity"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:437
+msgid "Scan quantity barcode or snap placard (expand photo snap below)"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:523
+msgid "Use iPad camera app"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:527
+msgid "Snap uses the live preview above. The iPad camera app is optional and opens only from the button below it."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:553
+#: src/components/quickcount/QuickCountSharedScanner.tsx:559
+msgid "Camera"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:588
+msgid "Hide placard photo snap"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:590
+msgid "Snap placard photo instead"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSharedScanner.tsx:682
+msgid "Scan structured placard QR codes or standard barcodes with the live scanner above, or use a handheld wedge scanner in the input field."
+msgstr ""
+
+#: src/components/quickcount/QuickCountSnapDebugPanel.tsx:20
+msgid "Snap debug (?debug=1)"
+msgstr ""
+
+#: src/components/quickcount/QuickCountSnapDebugPanel.tsx:24
+msgid "No capture events yet"
+msgstr ""
+
 #: src/components/render/Company.tsx:95
 #: src/pages/Index/Settings/AccountSettings/SecurityContent.tsx:270
 #: src/tables/purchasing/SupplierPartTable.tsx:288
@@ -4083,32 +4685,6 @@ msgstr "详情"
 msgid "Category"
 msgstr "类别"
 
-#: src/components/render/Stock.tsx:37
-#: src/components/render/Stock.tsx:112
-#: src/components/render/Stock.tsx:137
-#: src/components/tables/ColumnRenderers.tsx:378
-#: src/components/tables/ColumnRenderers.tsx:387
-#: src/components/tables/Filter.tsx:531
-#: src/forms/BuildForms.tsx:1007
-#: src/forms/PurchaseOrderForms.tsx:793
-#: src/forms/StockForms.tsx:691
-#: src/forms/StockForms.tsx:729
-#: src/forms/StockForms.tsx:1531
-#: src/forms/StockForms.tsx:1576
-#: src/forms/StockForms.tsx:1642
-#: src/forms/StockForms.tsx:1688
-#: src/forms/StockForms.tsx:1727
-#: src/forms/StockForms.tsx:1776
-#: src/forms/StockForms.tsx:1843
-#: src/forms/StockForms.tsx:1890
-#: src/forms/StockForms.tsx:1934
-#: src/pages/Index/Settings/AccountSettings/AccountDetailPanel.tsx:93
-#: src/pages/core/UserDetailsPanel.tsx:136
-#: src/pages/stock/StockDetailsPanel.tsx:234
-#: src/tables/general/AuditLogTable.tsx:313
-msgid "Location"
-msgstr "位置"
-
 #: src/components/render/Stock.tsx:95
 #: src/forms/StockForms.tsx:736
 #: src/pages/stock/StockDetail.tsx:659
@@ -4118,40 +4694,6 @@ msgstr "位置"
 #: src/tables/stock/TransferOrderAllocationTable.tsx:130
 msgid "Serial Number"
 msgstr "序列号"
-
-#: src/components/render/Stock.tsx:100
-#: src/components/wizards/OrderPartsWizard.tsx:395
-#: src/forms/BomForms.tsx:47
-#: src/forms/BuildForms.tsx:310
-#: src/forms/BuildForms.tsx:835
-#: src/forms/BuildForms.tsx:1009
-#: src/forms/PurchaseOrderForms.tsx:1061
-#: src/forms/ReturnOrderForms.tsx:257
-#: src/forms/SalesOrderForms.tsx:456
-#: src/forms/StockForms.tsx:741
-#: src/forms/StockForms.tsx:965
-#: src/forms/StockForms.tsx:1578
-#: src/forms/TransferOrderForms.tsx:260
-#: src/pages/build/BuildIndex.tsx:47
-#: src/pages/part/PartStockHistoryDetail.tsx:63
-#: src/pages/part/PartStockHistoryDetail.tsx:243
-#: src/pages/part/PartStockHistoryDetail.tsx:267
-#: src/pages/part/bom/BomCompare.tsx:33
-#: src/pages/part/bom/BomCompare.tsx:204
-#: src/pages/part/pricing/BomPricingPanel.tsx:115
-#: src/pages/part/pricing/PriceBreakPanel.tsx:89
-#: src/pages/part/pricing/PriceBreakPanel.tsx:173
-#: src/pages/stock/StockDetail.tsx:666
-#: src/pages/stock/StockDetailsPanel.tsx:194
-#: src/tables/build/BuildLineTable.tsx:143
-#: src/tables/general/AuditLogTable.tsx:320
-#: src/tables/part/PartPurchaseOrdersTable.tsx:103
-#: src/tables/part/PartTestResultTable.tsx:282
-#: src/tables/purchasing/PurchaseOrderLineItemTable.tsx:187
-#: src/tables/purchasing/PurchaseOrderLineItemTable.tsx:218
-#: src/tables/purchasing/SupplierPriceBreakTable.tsx:78
-msgid "Quantity"
-msgstr "数量"
 
 #: src/components/render/Stock.tsx:115
 #: src/forms/BuildForms.tsx:412
@@ -5942,50 +6484,54 @@ msgstr "跳转到退货订单"
 msgid "Scan a barcode or QR code"
 msgstr "扫描条形码或二维码"
 
-#: src/defaults/actions.tsx:183
+#: src/defaults/actions.tsx:185
+msgid "Shop floor scanner for cycle counts"
+msgstr ""
+
+#: src/defaults/actions.tsx:194
 msgid "Go to Build Orders"
 msgstr "前往生产订单"
 
-#: src/defaults/actions.tsx:192
+#: src/defaults/actions.tsx:203
 msgid "Go to System Settings"
 msgstr "跳转到系统设置"
 
-#: src/defaults/actions.tsx:201
+#: src/defaults/actions.tsx:212
 msgid "Go to the Admin Center"
 msgstr "转到管理中心"
 
-#: src/defaults/actions.tsx:210
+#: src/defaults/actions.tsx:221
 msgid "Error Logs"
 msgstr "错误日志"
 
-#: src/defaults/actions.tsx:211
+#: src/defaults/actions.tsx:222
 msgid "View error logs for this instance"
 msgstr "查看当前实例的错误日志"
 
-#: src/defaults/actions.tsx:221
+#: src/defaults/actions.tsx:232
 msgid "Manage user accounts"
 msgstr "管理用户账户"
 
-#: src/defaults/actions.tsx:231
+#: src/defaults/actions.tsx:242
 msgid "Manage InvenTree plugins"
 msgstr "管理InvenTree插件"
 
-#: src/defaults/actions.tsx:240
+#: src/defaults/actions.tsx:251
 #: src/pages/Index/Settings/AdminCenter/Index.tsx:312
 #: src/pages/Index/Settings/AdminCenter/MachineManagementPanel.tsx:52
 #: src/tables/machine/MachineTypeTable.tsx:323
 msgid "Machines"
 msgstr "设备"
 
-#: src/defaults/actions.tsx:241
+#: src/defaults/actions.tsx:252
 msgid "Manage machines and machine types"
 msgstr "管理设备与设备类型"
 
-#: src/defaults/actions.tsx:251
+#: src/defaults/actions.tsx:262
 msgid "Manage report templates"
 msgstr "管理报表模板"
 
-#: src/defaults/actions.tsx:261
+#: src/defaults/actions.tsx:272
 msgid "Manage label templates"
 msgstr "管理标签模板"
 
@@ -6906,10 +7452,6 @@ msgstr "移动到默认位置"
 msgid "Merge into existing stock"
 msgstr "合并至现有库存"
 
-#: src/forms/StockForms.tsx:1534
-msgid "Move"
-msgstr "移动"
-
 #: src/forms/StockForms.tsx:1579
 msgid "Return"
 msgstr "退货"
@@ -6923,6 +7465,7 @@ msgid "Stock transaction notes"
 msgstr "库存交易备注"
 
 #: src/forms/StockForms.tsx:1730
+#: src/pages/stock/QuickCount.tsx:1039
 msgid "Count"
 msgstr "总计"
 
@@ -6936,6 +7479,7 @@ msgid "Add Stock"
 msgstr "添加库存"
 
 #: src/forms/StockForms.tsx:2032
+#: src/pages/stock/QuickCount.tsx:641
 msgid "Stock added"
 msgstr "库存已添加"
 
@@ -6953,6 +7497,7 @@ msgid "Remove Stock"
 msgstr "移除库存"
 
 #: src/forms/StockForms.tsx:2054
+#: src/pages/stock/QuickCount.tsx:641
 msgid "Stock removed"
 msgstr "库存已移除"
 
@@ -7149,12 +7694,12 @@ msgstr "冲突"
 #~ msgid "You have been logged out"
 #~ msgstr "You have been logged out"
 
-#: src/functions/auth.tsx:120
-#: src/functions/auth.tsx:231
+#: src/functions/auth.tsx:124
+#: src/functions/auth.tsx:235
 msgid "Logged Out"
 msgstr "已登出"
 
-#: src/functions/auth.tsx:121
+#: src/functions/auth.tsx:125
 msgid "There was a conflicting session for this browser, which has been logged out."
 msgstr "此浏览器存在冲突会话，已被登出。"
 
@@ -7166,114 +7711,114 @@ msgstr "此浏览器存在冲突会话，已被登出。"
 #~ msgid "Found an existing login - welcome back!"
 #~ msgstr "Found an existing login - welcome back!"
 
-#: src/functions/auth.tsx:154
+#: src/functions/auth.tsx:158
 msgid "No response from server."
 msgstr "服务器无响应。"
 
-#: src/functions/auth.tsx:197
+#: src/functions/auth.tsx:201
 msgid "MFA Login successful"
 msgstr "MFA登录验证成功"
 
-#: src/functions/auth.tsx:198
+#: src/functions/auth.tsx:202
 msgid "MFA details were automatically provided in the browser"
 msgstr "浏览器自动提供了MFA验证信息"
 
-#: src/functions/auth.tsx:232
+#: src/functions/auth.tsx:236
 msgid "Successfully logged out"
 msgstr "已成功登出"
 
-#: src/functions/auth.tsx:300
+#: src/functions/auth.tsx:311
 msgid "Language changed"
 msgstr "语言已更改"
 
-#: src/functions/auth.tsx:301
+#: src/functions/auth.tsx:312
 msgid "Your active language has been changed to the one set in your profile"
 msgstr "您的活动语言已被更改为您个人资料中设置的语言"
 
-#: src/functions/auth.tsx:322
+#: src/functions/auth.tsx:333
 msgid "Theme changed"
 msgstr "主题已更改"
 
-#: src/functions/auth.tsx:323
+#: src/functions/auth.tsx:334
 msgid "Your active theme has been changed to the one set in your profile"
 msgstr "您的活动主题已被更改为您个人资料中设置的主题"
 
-#: src/functions/auth.tsx:358
-#: src/functions/auth.tsx:729
+#: src/functions/auth.tsx:386
+#: src/functions/auth.tsx:757
 msgid "Reset failed"
 msgstr "重置失败"
 
-#: src/functions/auth.tsx:370
+#: src/functions/auth.tsx:398
 msgid "Check your inbox for a reset link. This only works if you have an account. Check in spam too."
 msgstr "查看收件箱中的重置链接。这只有在您有账户的情况下才会起作用。也请检查垃圾邮件。"
 
-#: src/functions/auth.tsx:401
+#: src/functions/auth.tsx:429
 msgid "Already logged in"
 msgstr "您已经登陆了"
 
-#: src/functions/auth.tsx:402
+#: src/functions/auth.tsx:430
 msgid "There is a conflicting session on the server for this browser. Please logout of that first."
 msgstr "此浏览器的服务器上存在冲突会话。请先退出该会话。"
 
-#: src/functions/auth.tsx:460
+#: src/functions/auth.tsx:488
 msgid "Logged In"
 msgstr "已登录"
 
-#: src/functions/auth.tsx:461
+#: src/functions/auth.tsx:489
 msgid "Successfully logged in"
 msgstr "已成功登入"
 
-#: src/functions/auth.tsx:655
+#: src/functions/auth.tsx:683
 #: src/pages/Auth/MFASetup.tsx:132
 msgid "Failed to set up MFA"
 msgstr "设置 MFA 失败"
 
-#: src/functions/auth.tsx:656
+#: src/functions/auth.tsx:684
 msgid "An unknown error occurred"
 msgstr "发生未知错误"
-
-#: src/functions/auth.tsx:680
-msgid "Verification email sent"
-msgstr "验证邮件已发送"
-
-#: src/functions/auth.tsx:681
-msgid "Check your inbox for a link to verify your email address"
-msgstr "请查看收件箱中的链接以验证您的电子邮件地址"
-
-#: src/functions/auth.tsx:687
-msgid "Verification email could not be sent"
-msgstr "无法发送验证邮件"
 
 #: src/functions/auth.tsx:700
 #~ msgid "MFA via TOTP has been set up successfully; you will need to login again."
 #~ msgstr "MFA via TOTP has been set up successfully; you will need to login again."
 
-#: src/functions/auth.tsx:703
+#: src/functions/auth.tsx:708
+msgid "Verification email sent"
+msgstr "验证邮件已发送"
+
+#: src/functions/auth.tsx:709
+msgid "Check your inbox for a link to verify your email address"
+msgstr "请查看收件箱中的链接以验证您的电子邮件地址"
+
+#: src/functions/auth.tsx:715
+msgid "Verification email could not be sent"
+msgstr "无法发送验证邮件"
+
+#: src/functions/auth.tsx:731
 msgid "MFA Setup successful"
 msgstr "MFA 设置成功"
 
-#: src/functions/auth.tsx:704
+#: src/functions/auth.tsx:732
 msgid "Authenticator app registered successfully; you will need to log in again."
 msgstr "身份验证器应用注册成功；您需要重新登录。"
 
-#: src/functions/auth.tsx:719
+#: src/functions/auth.tsx:747
 msgid "Password set"
 msgstr "密码已设置"
 
-#: src/functions/auth.tsx:720
-#: src/functions/auth.tsx:829
+#: src/functions/auth.tsx:748
+#: src/functions/auth.tsx:857
 msgid "The password was set successfully. You can now login with your new password"
 msgstr "密码设置成功。您现在可以使用新密码登录"
 
-#: src/functions/auth.tsx:794
+#: src/functions/auth.tsx:822
 msgid "Password could not be changed"
 msgstr "无法更改密码"
 
-#: src/functions/auth.tsx:812
+#: src/functions/auth.tsx:840
 msgid "The two password fields didn’t match"
 msgstr "两个密码不匹配"
 
-#: src/functions/auth.tsx:828
+#: src/functions/auth.tsx:856
 msgid "Password Changed"
 msgstr "密码已更改"
 
@@ -7292,10 +7837,6 @@ msgstr "密码已更改"
 #: src/functions/forms.tsx:183
 #~ msgid "method parameter not supplied"
 #~ msgstr "method parameter not supplied"
-
-#: src/functions/notifications.tsx:24
-#~ msgid "Permission denied"
-#~ msgstr "Permission denied"
 
 #: src/hooks/UseAdminMessages.tsx:60
 msgid "Warning"
@@ -7346,6 +7887,11 @@ msgstr "确实要删除此项目吗？"
 #: src/hooks/UsePlaceholder.tsx:59
 #~ msgid "Latest serial number"
 #~ msgstr "Latest serial number"
+
+#: src/hooks/UseQuickCountScanRouter.ts:56
+#: src/pages/stock/QuickCount.tsx:717
+msgid "No part with IPN {ipn}"
+msgstr ""
 
 #: src/hooks/UseRemotePlugin.tsx:104
 msgid "Failed to load module: {moduleUrl}"
@@ -7607,38 +8153,38 @@ msgstr "此服务器要求多因素认证。请注册身份验证器应用以继
 msgid "Register Authenticator App"
 msgstr "注册身份验证器应用"
 
-#: src/pages/Auth/ProviderSignup.tsx:44
+#: src/pages/Auth/ProviderSignup.tsx:46
 msgid "your provider"
 msgstr "您的提供商"
 
-#: src/pages/Auth/ProviderSignup.tsx:53
-#: src/pages/Auth/ProviderSignup.tsx:61
-#: src/pages/Auth/ProviderSignup.tsx:67
+#: src/pages/Auth/ProviderSignup.tsx:55
+#: src/pages/Auth/ProviderSignup.tsx:63
+#: src/pages/Auth/ProviderSignup.tsx:69
 msgid "Registration Failed"
 msgstr "注册失败"
 
-#: src/pages/Auth/ProviderSignup.tsx:54
+#: src/pages/Auth/ProviderSignup.tsx:56
 msgid "SSO registration is currently disabled."
 msgstr "目前未启用 SSO 注册。"
 
-#: src/pages/Auth/ProviderSignup.tsx:62
+#: src/pages/Auth/ProviderSignup.tsx:64
 msgid "Your SSO sign-in session has expired. Please try logging in again."
 msgstr "您的 SSO 登录会话已过期，请重新登录。"
 
-#: src/pages/Auth/ProviderSignup.tsx:68
+#: src/pages/Auth/ProviderSignup.tsx:70
 msgid "An error occurred while completing SSO registration. Please try logging in again."
 msgstr "完成 SSO 注册时发生错误，请重新登录。"
 
-#: src/pages/Auth/ProviderSignup.tsx:109
-#: src/pages/Auth/ProviderSignup.tsx:113
+#: src/pages/Auth/ProviderSignup.tsx:111
+#: src/pages/Auth/ProviderSignup.tsx:115
 msgid "Complete Your Registration"
 msgstr "完成注册"
 
-#: src/pages/Auth/ProviderSignup.tsx:117
+#: src/pages/Auth/ProviderSignup.tsx:119
 msgid "You have signed in with {providerName}, but no matching account exists yet. Confirm your details below to create one."
 msgstr "您已使用 {providerName} 登录，但尚无匹配的账户。请在下方确认信息以创建账户。"
 
-#: src/pages/Auth/ProviderSignup.tsx:143
+#: src/pages/Auth/ProviderSignup.tsx:145
 msgid "Complete Registration"
 msgstr "完成注册"
 
@@ -7875,6 +8421,7 @@ msgid "Failed to fetch instance data"
 msgstr "获取实例数据失败"
 
 #: src/pages/Index/Scan.tsx:142
+#: src/pages/stock/QuickCount.tsx:319
 msgid "Scan Error"
 msgstr "扫描错误"
 
@@ -9581,10 +10128,6 @@ msgstr "失败任务"
 #: src/pages/Index/Settings/AdminCenter/TemplateManagementPanel.tsx:145
 #~ msgid "Tests"
 #~ msgstr "Tests"
-
-#: src/pages/Index/Settings/AdminCenter/TemplateManagementPanel.tsx:154
-#~ msgid "Stock location"
-#~ msgstr "Stock location"
 
 #: src/pages/Index/Settings/AdminCenter/UnitManagementPanel.tsx:21
 msgid "Alias"
@@ -11626,6 +12169,175 @@ msgstr "删除位置类型"
 msgid "Location Type Actions"
 msgstr "位置类型操作"
 
+#. placeholder {0}: result.unmatched_part_ipn
+#: src/pages/stock/QuickCount.tsx:361
+msgid "No part with IPN {0}"
+msgstr ""
+
+#. placeholder {0}: placardQrContext.of
+#: src/pages/stock/QuickCount.tsx:499
+msgid "OF: {0}"
+msgstr ""
+
+#. placeholder {0}: placardQrContext.op
+#: src/pages/stock/QuickCount.tsx:502
+msgid "OP: {0}"
+msgstr ""
+
+#. placeholder {0}: placardQrContext.due
+#: src/pages/stock/QuickCount.tsx:505
+msgid "Due: {0}"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:523
+msgid "Select or enter a part first"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:524
+msgid "Subtract needs an existing part in the database"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:525
+msgid "Scan or select a stock location"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:526
+msgid "Enter a positive quantity"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:540
+msgid "Incomplete"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:553
+#: src/pages/stock/QuickCount.tsx:562
+#: src/pages/stock/QuickCount.tsx:1002
+msgid "Permission denied"
+msgstr "Permission denied"
+
+#: src/pages/stock/QuickCount.tsx:554
+msgid "You do not have permission to add stock"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:563
+msgid "You do not have permission to remove stock"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:603
+msgid "+{committedQty} {partLabel} at {committedLocationLabel}"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:604
+msgid "−{committedQty} {partLabel} at {committedLocationLabel}"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:615
+msgid "Flagged for review"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:616
+msgid "Stock was added under a placeholder part. An administrator can review pending parts in the parts list."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:631
+msgid "MO/SO fallback"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:632
+msgid "No (or not enough) stock for that MO/SO; quantity was taken from other items at this location (Kanban / mixed bin)."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:651
+msgid "Not enough stock"
+msgstr ""
+
+#. placeholder {0}: error.requested
+#. placeholder {1}: error.available
+#: src/pages/stock/QuickCount.tsx:652
+msgid "Requested {0}, but only {1} available at this location for this part."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:657
+msgid "No matching stock"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:658
+msgid "No stock item at this location for this part and MO/SO"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:664
+msgid "Stock update failed"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:729
+msgid "For initial counts without placards, search for a part and location below, then Add or Subtract. Scanning, placard photos, and MO/SO are optional. Location is remembered between parts."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:740
+msgid "Restored after reload"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:744
+msgid "Safari reloaded this tab; your in-progress Quick Count fields were restored from this session."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:754
+msgid "No part with IPN {unknownPartIpn}"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:757
+msgid "The barcode was read successfully, but no part uses this IPN in InvenTree."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:763
+msgid "Subtract is not available until a real part exists with stock at this location."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:775
+msgid "Count anyway and flag for admin"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:837
+msgid "MO/SO optional"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:838
+msgid "No manufacturing or sales order is set. Subtract may not find stock without a matching order reference on the item."
+msgstr ""
+
+#. placeholder {0}: part.pk
+#: src/pages/stock/QuickCount.tsx:857
+msgid "Part #{0}"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:873
+msgid "View part"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:883
+msgid "Select a part above to add stock, or use Subtract after you pick an existing part from search."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:912
+msgid "System quantity at this bin: {systemQtyHint} (enter your physical count below)."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:963
+msgid "Subtract"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:1003
+msgid "Quick Count needs view access to parts, stock locations, and stock items."
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:1042
+msgid "Find"
+msgstr ""
+
+#: src/pages/stock/QuickCount.tsx:1045
+msgid "Move Location"
+msgstr ""
+
 #: src/pages/stock/StockDetail.tsx:155
 #~ msgid "Link custom barcode to stock item"
 #~ msgstr "Link custom barcode to stock item"
@@ -13421,10 +14133,6 @@ msgstr "信息"
 #: src/tables/part/PartBuildAllocationsTable.tsx:65
 msgid "Assembly IPN"
 msgstr "装配内部零件号"
-
-#: src/tables/part/PartBuildAllocationsTable.tsx:74
-msgid "Part IPN"
-msgstr "零件的内部零件号"
 
 #: src/tables/part/PartBuildAllocationsTable.tsx:92
 msgid "Required Stock"
@@ -15680,4 +16388,3 @@ msgstr "阅读文档"
 #: src/views/MobileAppView.tsx:42
 msgid "Ignore and continue to Desktop view"
 msgstr "忽略并继续到桌面视图"
-

@@ -83,13 +83,13 @@ const requiredMsgids = [
   'Part (IPN)',
   'Part',
   'Select or enter a part first',
-  'Search by name or IPN, or type IPN and press Enter',
+  'Search by name or IPN, or type an unknown IPN and press Enter',
   'Part not read from placard — search or type IPN',
   'Select a part above to add stock, or use Subtract after you pick an existing part from search.',
   'For initial counts without placards, search for a part and location below, then Add or Subtract. Scanning, placard photos, and MO/SO are optional. Location is remembered between parts.'
 ];
 
-const requiredFragments = ['Read \\"{hint}\\" — enter MO if correct'];
+const requiredFragments = ['Read \\"{orderRefTextHint}\\" — enter MO if correct'];
 
 function unpoString(raw) {
   return raw

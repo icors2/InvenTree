@@ -13,7 +13,7 @@ import { useLocalStorage } from '@mantine/hooks';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import { IconMinus, IconPackage, IconPlus } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../App';
 import { Thumbnail } from '../../components/images/Thumbnail';
 import PageTitle from '../../components/nav/PageTitle';

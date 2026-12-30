@@ -2,7 +2,7 @@ import { UserRoles } from '@lib/index';
 import { Trans } from '@lingui/react/macro';
 import { Anchor, Text } from '@mantine/core';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { api } from '../../App';
 import { useUserState } from '../../states/UserState';
 
