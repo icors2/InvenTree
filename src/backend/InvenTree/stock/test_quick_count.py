@@ -381,6 +381,7 @@ class QuickCountManualEntryNoOrderTests(InvenTreeAPITestCase):
 
     @classmethod
     def setUpTestData(cls):
+        """Enable shop-floor plugin and seed part/location for manual counts."""
         super().setUpTestData()
         registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
         cls.part = Part.objects.create(name='Manual count part', IPN='QC-MANUAL-01')
