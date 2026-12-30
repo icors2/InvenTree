@@ -4,8 +4,8 @@ import { type Dispatch, type SetStateAction, useCallback } from 'react';
 import type { ParsedStructuredPlacardQr } from '@lib/functions/shopFloorBarcode';
 import type { QuickCountScanTarget } from '../components/quickcount/QuickCountScannerContext';
 import {
-  processQuickCountBarcodes,
-  type QuickCountScanRouterDeps
+  type QuickCountScanRouterDeps,
+  processQuickCountBarcodes
 } from './quickCountScanRouterLogic';
 
 export type { QuickCountScanTarget };

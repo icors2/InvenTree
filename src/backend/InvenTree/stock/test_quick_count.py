@@ -381,6 +381,7 @@ class QuickCountManualEntryNoOrderTests(InvenTreeAPITestCase):
 
     @classmethod
     def setUpTestData(cls):
+        """Enable shop-floor plugin and seed part/location for manual counts."""
         super().setUpTestData()
         registry.set_plugin_states({PLUGIN_SLUG: True, 'inventreebarcode': False})
         cls.part = Part.objects.create(name='Manual count part', IPN='QC-MANUAL-01')
@@ -406,9 +407,7 @@ class QuickCountManualEntryNoOrderTests(InvenTreeAPITestCase):
 
     def test_subtract_without_order_ref(self):
         """Subtract stock at a location with no MO/SO metadata on the row."""
-        StockItem.objects.create(
-            part=self.part, location=self.location, quantity=10
-        )
+        StockItem.objects.create(part=self.part, location=self.location, quantity=10)
         sub = _post_quick_count(
             self,
             self.user,

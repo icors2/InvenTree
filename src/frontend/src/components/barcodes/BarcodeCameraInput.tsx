@@ -21,7 +21,7 @@ import {
 import {
   type CameraDevice,
   Html5Qrcode,
-  Html5QrcodeScannerState,
+  Html5QrcodeScannerState
 } from 'html5-qrcode';
 import {
   forwardRef,
@@ -38,9 +38,9 @@ import {
 } from './barcodeCameraInputReader';
 import {
   captureVideoFullFrameAtNativeResolution,
+  captureVideoRegionAtNativeResolution,
   computeLegacyQrBoxDimensions,
   computeLegacyShadedQrRegion,
-  captureVideoRegionAtNativeResolution,
   legacyFormatsForMode,
   legacyFullResIntervalMs,
   shouldRunLegacyFullFrameFallback
@@ -49,7 +49,10 @@ import {
   createLegacyZxingDecoder,
   decodeCanvasWithOptionalFlip
 } from './legacyHtml5QrcodeZxingDecoder';
-import { capturePlacardCameraFrame, findPlacardCameraVideo } from './placardFrameCapture';
+import {
+  capturePlacardCameraFrame,
+  findPlacardCameraVideo
+} from './placardFrameCapture';
 
 /*
  * Native browser barcode detection (Shape Detection API).
@@ -233,7 +236,10 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
 
       if (!detector) {
         const legacyFormats = legacyFormatsForMode(placardScanMode);
-        legacyDecoderRef.current = createLegacyZxingDecoder(legacyFormats, false);
+        legacyDecoderRef.current = createLegacyZxingDecoder(
+          legacyFormats,
+          false
+        );
         legacyTryHarderDecoderRef.current = createLegacyZxingDecoder(
           legacyFormats,
           true
@@ -839,7 +845,11 @@ const BarcodeCameraInput = forwardRef<BarcodeCameraHandle, BarcodeInputProps>(
             {!scanningEnabled && <div>{placeholder}</div>}
           </Container>
         ) : (
-          <Box pos='relative' w='100%'>
+          <Box
+            pos='relative'
+            w='100%'
+            mih={scanningEnabled ? undefined : '4rem'}
+          >
             <Container
               px={0}
               id={BARCODE_HTML5_READER_ELEMENT_ID}

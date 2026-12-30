@@ -4,11 +4,10 @@ import os
 import sqlite3
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part
-from unittest.mock import patch
-
 from plugin.builtin.barcodes.mo_lookup_db import (
     ENV_MO_LOOKUP_DB_PATH,
     enrich_placard_payload_with_mo_lookup,
@@ -40,10 +39,7 @@ def _create_mo_sqlite(
             f'CREATE TABLE "{table}" ('
             f'"{mo_col}" TEXT, "Item Number" TEXT, "End QTY" INTEGER)'
         )
-        conn.execute(
-            f'INSERT INTO "{table}" VALUES (?, ?, ?)',
-            (mo, item, qty),
-        )
+        conn.execute(f'INSERT INTO "{table}" VALUES (?, ?, ?)', (mo, item, qty))
     finally:
         conn.commit()
         conn.close()
@@ -98,6 +94,8 @@ class MoLookupDbTests(InvenTreeAPITestCase):
             conn.close()
 
             hit = lookup_mo_in_db(_EXAMPLE_MO_REGEX, str(path))
+            self.assertIsNotNone(hit)
+            assert hit is not None
             self.assertEqual(hit['item_number'], 'FIRST-ITEM')
             self.assertEqual(hit['end_qty'], 1)
         finally:
@@ -110,9 +108,7 @@ class MoLookupDbTests(InvenTreeAPITestCase):
         try:
             _create_mo_sqlite(path)
             self.assertIsNotNone(lookup_mo_in_db(_EXAMPLE_MO_REGEX, str(path)))
-            self.assertIsNone(
-                lookup_mo_in_db(f'{_EXAMPLE_MO_REGEX}-EXTRA', str(path))
-            )
+            self.assertIsNone(lookup_mo_in_db(f'{_EXAMPLE_MO_REGEX}-EXTRA', str(path)))
         finally:
             path.unlink(missing_ok=True)
 
@@ -122,12 +118,11 @@ class MoLookupDbTests(InvenTreeAPITestCase):
             path = Path(tmp.name)
         try:
             _create_mo_sqlite(
-                path,
-                table='open_mos',
-                mo_col='Manufacturing Order',
-                mo=_EXAMPLE_MO_ALT,
+                path, table='open_mos', mo_col='Manufacturing Order', mo=_EXAMPLE_MO_ALT
             )
             hit = lookup_mo_in_db(_EXAMPLE_MO_ALT, str(path))
+            self.assertIsNotNone(hit)
+            assert hit is not None
             self.assertEqual(hit['item_number'], _EXAMPLE_IPN)
         finally:
             path.unlink(missing_ok=True)
@@ -149,6 +144,7 @@ class MoLookupDbTests(InvenTreeAPITestCase):
             path.unlink(missing_ok=True)
 
     def test_miss_returns_none(self):
+        """Unknown MO in a valid DB returns None."""
         with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
             path = Path(tmp.name)
         try:
@@ -165,11 +161,10 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
 
     @classmethod
     def setUpTestData(cls):
+        """Part used when MO SQLite rows reference a known IPN."""
         super().setUpTestData()
         cls.mo_part = Part.objects.create(
-            name='MO lookup part',
-            description='SQLite autofill test',
-            IPN=_EXAMPLE_IPN,
+            name='MO lookup part', description='SQLite autofill test', IPN=_EXAMPLE_IPN
         )
 
     def _plugin_with_db(self, path: Path) -> ShopFloorBarcodePlugin:
@@ -178,6 +173,7 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
         return plugin
 
     def test_order_ref_scan_enriches_part_and_qty(self):
+        """Scanning a regex MO enriches part and quantity from SQLite."""
         plugin = ShopFloorBarcodePlugin()
         with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
             path = Path(tmp.name)
@@ -185,6 +181,8 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             _create_mo_sqlite(path)
             plugin = self._plugin_with_db(path)
             data = plugin.scan(_EXAMPLE_MO_REGEX, self.user)
+            self.assertIsNotNone(data)
+            assert data is not None
             self.assertEqual(data['order_ref'], _EXAMPLE_MO_REGEX)
             self.assertEqual(data['part']['pk'], self.mo_part.pk)
             self.assertEqual(data['qty'], 42)
@@ -212,18 +210,18 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             path.unlink(missing_ok=True)
 
     def test_non_regex_mo_hit(self):
+        """Non-regex MO values can match alternate SQLite table layouts."""
         plugin = ShopFloorBarcodePlugin()
         with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
             path = Path(tmp.name)
         try:
             _create_mo_sqlite(
-                path,
-                table='open_mos',
-                mo_col='Manufacturing Order',
-                mo=_EXAMPLE_MO_ALT,
+                path, table='open_mos', mo_col='Manufacturing Order', mo=_EXAMPLE_MO_ALT
             )
             plugin = self._plugin_with_db(path)
             data = plugin.scan(_EXAMPLE_MO_ALT, self.user)
+            self.assertIsNotNone(data)
+            assert data is not None
             self.assertEqual(data['order_ref'], _EXAMPLE_MO_ALT)
             self.assertEqual(data['match_type'], 'order_ref')
             self.assertEqual(data['part']['pk'], self.mo_part.pk)
@@ -231,6 +229,7 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             path.unlink(missing_ok=True)
 
     def test_item_missing_in_inventree_silent(self):
+        """MO row with unknown IPN does not surface unmatched_part_ipn."""
         plugin = ShopFloorBarcodePlugin()
         with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
             path = Path(tmp.name)
@@ -238,6 +237,8 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             _create_mo_sqlite(path, item='UNKNOWN-IPN-999')
             plugin = self._plugin_with_db(path)
             data = plugin.scan(_EXAMPLE_MO_REGEX, self.user)
+            self.assertIsNotNone(data)
+            assert data is not None
             self.assertEqual(data['order_ref'], _EXAMPLE_MO_REGEX)
             self.assertNotIn('part', data)
             self.assertNotIn('unmatched_part_ipn', data)
@@ -245,6 +246,7 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             path.unlink(missing_ok=True)
 
     def test_enrich_scan_unit(self):
+        """enrich_scan_payload_with_mo_lookup sets qty without a part match."""
         plugin = ShopFloorBarcodePlugin()
         with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
             path = Path(tmp.name)
@@ -268,14 +270,14 @@ class MoLookupPlacardReadTests(InvenTreeAPITestCase):
 
     @classmethod
     def setUpTestData(cls):
+        """Part referenced from MO SQLite during placard read tests."""
         super().setUpTestData()
         cls.part = Part.objects.create(
-            name='Placard MO part',
-            description='Placard SQLite test',
-            IPN=_EXAMPLE_IPN,
+            name='Placard MO part', description='Placard SQLite test', IPN=_EXAMPLE_IPN
         )
 
     def test_read_placard_still_mo_autofill_part_and_qty(self):
+        """Still placard read fills part and qty when MO barcode hits SQLite."""
         try:
             import zxingcpp  # noqa: F401
         except ImportError:
@@ -301,6 +303,7 @@ class MoLookupPlacardReadTests(InvenTreeAPITestCase):
             path.unlink(missing_ok=True)
 
     def test_placard_mo_db_miss_silent(self):
+        """Placard MO with no SQLite row does not add unmatched_part_ipn."""
         try:
             import zxingcpp  # noqa: F401
         except ImportError:
@@ -324,6 +327,7 @@ class MoLookupPlacardReadTests(InvenTreeAPITestCase):
             path.unlink(missing_ok=True)
 
     def test_placard_enrich_respects_existing_qty(self):
+        """MO enrich does not overwrite qty already parsed from the placard."""
         with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
             path = Path(tmp.name)
         try:

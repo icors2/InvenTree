@@ -1,4 +1,4 @@
-import { Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import type { Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { ZXingHtml5QrcodeDecoder } from 'html5-qrcode/esm/zxing-html5-qrcode-decoder.js';
 import * as ZXing from 'html5-qrcode/third_party/zxing-js.umd';
 
@@ -43,8 +43,7 @@ export async function decodeCanvasWithOptionalFlip(
   try {
     const result = await decoder.decodeAsync(canvas);
     return result.text ?? null;
-  } catch {
-  }
+  } catch {}
 
   if (disableFlip) {
     return null;

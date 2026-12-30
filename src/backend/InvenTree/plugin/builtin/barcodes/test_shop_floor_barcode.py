@@ -10,9 +10,9 @@ from django.urls import reverse
 from InvenTree.unit_test import InvenTreeAPITestCase
 from part.models import Part
 from plugin import registry
+from plugin.builtin.barcodes.placard_fields import placard_matched_part_payload
 from plugin.builtin.barcodes.placard_ocr import extract_qty_from_ocr_text
 from plugin.builtin.barcodes.placard_qr import parse_structured_placard_qr
-from plugin.builtin.barcodes.placard_fields import placard_matched_part_payload
 from plugin.builtin.barcodes.placard_read import read_placard_still
 from plugin.builtin.barcodes.shop_floor_barcode import (
     DEFAULT_ORDER_REF_REGEX,
@@ -87,21 +87,18 @@ class PlacardQrParseTests(InvenTreeAPITestCase):
     def test_parse_preserves_explicit_mo_regardless_of_order_regex(self):
         """Structured QR trusts MO: labels; ORDER_REF_REGEX applies to 1D scans only."""
         parsed = parse_structured_placard_qr(
-            'PN:EXAMPLE-1001-A|MO:MO000999999|QTY:12',
-            DEFAULT_ORDER_REF_REGEX,
+            'PN:EXAMPLE-1001-A|MO:MO000999999|QTY:12', DEFAULT_ORDER_REF_REGEX
         )
         self.assertEqual(parsed.mo, 'MO000999999')
         self.assertEqual(parsed.qty, 12)
 
         hyphenated = parse_structured_placard_qr(
-            f'PN:EXAMPLE-1001-A|MO:{_EXAMPLE_ORDER_REF}|QTY:1',
-            DEFAULT_ORDER_REF_REGEX,
+            f'PN:EXAMPLE-1001-A|MO:{_EXAMPLE_ORDER_REF}|QTY:1', DEFAULT_ORDER_REF_REGEX
         )
         self.assertEqual(hyphenated.mo, _EXAMPLE_ORDER_REF)
 
         labeled_freeform = parse_structured_placard_qr(
-            'PN:EXAMPLE-1001-A|MO:NOT-VALID|QTY:12',
-            DEFAULT_ORDER_REF_REGEX,
+            'PN:EXAMPLE-1001-A|MO:NOT-VALID|QTY:12', DEFAULT_ORDER_REF_REGEX
         )
         self.assertEqual(labeled_freeform.mo, 'NOT-VALID')
 
@@ -593,9 +590,7 @@ class ShopFloorReadPlacardTests(InvenTreeAPITestCase):
             return_value=(999, 'QTY: 999'),
         ) as ocr_mock:
             payload = read_placard_still(
-                jpeg,
-                self.user,
-                order_regex=_EXAMPLE_ORDER_REF_REGEX,
+                jpeg, self.user, order_regex=_EXAMPLE_ORDER_REF_REGEX
             )
 
         ocr_mock.assert_not_called()

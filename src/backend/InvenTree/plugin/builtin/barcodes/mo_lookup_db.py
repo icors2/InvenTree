@@ -83,10 +83,7 @@ def lookup_mo_for_plugin(order_ref: str, plugin) -> dict[str, Any] | None:
 
 
 def _query_mo_table(
-    conn: sqlite3.Connection,
-    table: str,
-    mo_col: str,
-    normalized_order_ref: str,
+    conn: sqlite3.Connection, table: str, mo_col: str, normalized_order_ref: str
 ) -> dict[str, Any] | None:
     sql = (
         f'SELECT "{_ITEM_COL}", "{_QTY_COL}" FROM "{table}" '
@@ -126,10 +123,7 @@ def _positive_int(value) -> int | None:
 
 
 def enrich_scan_payload_with_mo_lookup(
-    payload: dict[str, Any],
-    order_ref: str,
-    user,
-    plugin,
+    payload: dict[str, Any], order_ref: str, user, plugin
 ) -> None:
     """Add ``part`` and/or ``qty`` from MO DB lookup; never sets errors on miss."""
     hit = lookup_mo_for_plugin(order_ref, plugin)
@@ -149,11 +143,7 @@ def enrich_scan_payload_with_mo_lookup(
 
 
 def enrich_placard_payload_with_mo_lookup(
-    payload: dict[str, Any],
-    user,
-    plugin,
-    *,
-    expect: str | None,
+    payload: dict[str, Any], user, plugin, *, expect: str | None
 ) -> None:
     """Autofill placard still fields from MO DB; silent on miss."""
     order_ref = payload.get('order_ref')

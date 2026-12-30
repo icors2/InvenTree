@@ -8,14 +8,16 @@ from typing import Any
 import structlog
 
 from part.models import Part
+from plugin import registry
+from plugin.builtin.barcodes.mo_lookup_db import enrich_placard_payload_with_mo_lookup
+from plugin.builtin.barcodes.placard_fields import (
+    apply_parsed_placard_qr_to_payload,
+    placard_matched_part_payload,
+)
 from plugin.builtin.barcodes.placard_ocr import (
     extract_qty_from_ocr_text,
     ocr_placard_image_bytes,
     preprocess_placard_image,
-)
-from plugin.builtin.barcodes.placard_fields import (
-    apply_parsed_placard_qr_to_payload,
-    placard_matched_part_payload,
 )
 from plugin.builtin.barcodes.placard_order_header import (
     ocr_order_header_fallback,
@@ -26,8 +28,6 @@ from plugin.builtin.barcodes.placard_qr import (
     looks_like_structured_placard_qr,
     parse_structured_placard_qr,
 )
-from plugin import registry
-from plugin.builtin.barcodes.mo_lookup_db import enrich_placard_payload_with_mo_lookup
 from plugin.builtin.barcodes.shop_floor_barcode_helpers import (
     DEFAULT_ORDER_REF_REGEX,
     match_part_by_ipn,
@@ -198,8 +198,7 @@ def _ocr_qty_bytes(image_bytes: bytes) -> tuple[int | None, str]:
 
 
 def _pick_structured_placard_qr(
-    barcode_entries: list[dict[str, Any]],
-    order_regex: str,
+    barcode_entries: list[dict[str, Any]], order_regex: str
 ) -> ParsedPlacardQr | None:
     """Prefer QR-formatted decodes, then any decode that looks like placard QR."""
     candidates: list[tuple[int, str]] = []
@@ -336,7 +335,14 @@ def read_placard_still(
             elif header.get('order_ref_text_hint'):
                 payload['order_ref_text_hint'] = header['order_ref_text_hint']
 
-    plugin = registry.get_plugin('shopfloorbarcode')
-    enrich_placard_payload_with_mo_lookup(payload, user, plugin, expect=expect)
+    mo_lookup_plugin = None
+    try:
+        mo_lookup_plugin = registry.get_plugin('shopfloorbarcode')
+    except Exception:
+        # SimpleTestCase and other no-DB contexts must not query PluginConfig.
+        pass
+    enrich_placard_payload_with_mo_lookup(
+        payload, user, mo_lookup_plugin, expect=expect
+    )
 
     return payload
