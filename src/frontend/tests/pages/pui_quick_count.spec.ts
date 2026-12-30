@@ -17,10 +17,9 @@ test('Quick Count - Page', async ({ browser }) => {
     .waitFor();
   await page.getByRole('tab', { name: 'Move Location' }).click();
   await page
-    .getByText(
-      'Scan the source location barcode or QR code, then the destination',
-      { exact: false }
-    )
+    .getByText('Scan or snap the source location label, then the destination', {
+      exact: false
+    })
     .waitFor();
   await page.getByRole('tab', { name: 'Count' }).click();
   await page.getByLabel('quick-count-part-input').waitFor();

@@ -323,9 +323,9 @@ export function QuickCountMoveLocationPanel() {
     <Stack gap='md' maw={640}>
       <Text c='dimmed' size='sm'>
         <Trans>
-          Scan the source location barcode or QR code, then the destination.
-          Review the list before confirming — only items stored directly in the
-          source bin move (not sub-locations).
+          Scan or snap the source location label, then the destination. Review
+          the list before confirming — only items stored directly in the source
+          bin move (not sub-locations).
         </Trans>
       </Text>
 
