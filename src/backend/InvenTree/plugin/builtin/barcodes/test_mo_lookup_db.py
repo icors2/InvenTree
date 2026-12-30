@@ -94,6 +94,8 @@ class MoLookupDbTests(InvenTreeAPITestCase):
             conn.close()
 
             hit = lookup_mo_in_db(_EXAMPLE_MO_REGEX, str(path))
+            self.assertIsNotNone(hit)
+            assert hit is not None
             self.assertEqual(hit['item_number'], 'FIRST-ITEM')
             self.assertEqual(hit['end_qty'], 1)
         finally:
@@ -119,6 +121,8 @@ class MoLookupDbTests(InvenTreeAPITestCase):
                 path, table='open_mos', mo_col='Manufacturing Order', mo=_EXAMPLE_MO_ALT
             )
             hit = lookup_mo_in_db(_EXAMPLE_MO_ALT, str(path))
+            self.assertIsNotNone(hit)
+            assert hit is not None
             self.assertEqual(hit['item_number'], _EXAMPLE_IPN)
         finally:
             path.unlink(missing_ok=True)
@@ -177,6 +181,8 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             _create_mo_sqlite(path)
             plugin = self._plugin_with_db(path)
             data = plugin.scan(_EXAMPLE_MO_REGEX, self.user)
+            self.assertIsNotNone(data)
+            assert data is not None
             self.assertEqual(data['order_ref'], _EXAMPLE_MO_REGEX)
             self.assertEqual(data['part']['pk'], self.mo_part.pk)
             self.assertEqual(data['qty'], 42)
@@ -214,6 +220,8 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             )
             plugin = self._plugin_with_db(path)
             data = plugin.scan(_EXAMPLE_MO_ALT, self.user)
+            self.assertIsNotNone(data)
+            assert data is not None
             self.assertEqual(data['order_ref'], _EXAMPLE_MO_ALT)
             self.assertEqual(data['match_type'], 'order_ref')
             self.assertEqual(data['part']['pk'], self.mo_part.pk)
@@ -229,6 +237,8 @@ class MoLookupScanIntegrationTests(InvenTreeAPITestCase):
             _create_mo_sqlite(path, item='UNKNOWN-IPN-999')
             plugin = self._plugin_with_db(path)
             data = plugin.scan(_EXAMPLE_MO_REGEX, self.user)
+            self.assertIsNotNone(data)
+            assert data is not None
             self.assertEqual(data['order_ref'], _EXAMPLE_MO_REGEX)
             self.assertNotIn('part', data)
             self.assertNotIn('unmatched_part_ipn', data)
